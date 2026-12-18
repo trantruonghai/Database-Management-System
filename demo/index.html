@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cinema seat demo</title>
+<style>
+  :root {
+    --bg: #12141a; --panel: #1b1f29; --line: #2c3240; --text: #e8eaf0; --muted: #9aa3b5;
+    --avail: #2e9d6b; --held: #e0a526; --booked: #5b6472; --bad: #e5484d; --accent: #6c8cff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 18px 24px 6px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 650; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 20px;
+         padding: 16px 24px 28px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 12px 16px 24px; } header { padding: 16px 16px 4px; } }
+  .col { display: grid; gap: 20px; align-content: start; min-width: 0; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+
+  .screen { height: 10px; margin: 0 8% 22px; border-radius: 50% / 100% 100% 0 0;
+            background: linear-gradient(#aab7ff, #4a5ac7); opacity: .85; box-shadow: 0 8px 28px rgba(108,140,255,.35); }
+  .screen-label { text-align: center; color: var(--muted); font-size: 12px; margin: -16px 0 14px; letter-spacing: .2em; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; justify-content: center; }
+  .row-label { width: 18px; color: var(--muted); font-weight: 600; text-align: center; }
+  .seat { flex: 0 1 52px; min-width: 0; width: 52px; height: 48px; border-radius: 10px 10px 6px 6px; border: 2px solid transparent;
+          color: #fff; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer;
+          display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; padding: 0; }
+  .seat small { font-size: 11px; font-weight: 500; opacity: .95; }
+  .seat.available { background: var(--avail); }
+  .seat.held { background: var(--held); color: #1c1503; }
+  .seat.booked { background: var(--booked); }
+  .seat.double { background: repeating-linear-gradient(45deg, var(--bad), var(--bad) 6px, #a8262b 6px, #a8262b 12px); }
+  .seat.selected { border-color: #fff; box-shadow: 0 0 0 3px rgba(108,140,255,.7); }
+  .seat:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 16px; color: var(--muted); font-size: 13px; justify-content: center; }
+  .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+  .stat { background: #151922; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 26px; line-height: 1.1; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .stat.bad { border-color: var(--bad); } .stat.bad b { color: var(--bad); }
+  .stat.good b { color: var(--avail); }
+
+  .modes { display: grid; gap: 8px; margin-bottom: 18px; }
+  .mode { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; cursor: pointer; background: #151922; }
+  .mode:has(input:checked) { border-color: var(--accent); background: #1a2036; }
+  .mode input { margin-right: 8px; accent-color: var(--accent); }
+  .mode b { font-weight: 650; } .mode span { display: block; color: var(--muted); font-size: 13px; margin-left: 24px; }
+
+  .field { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  label.t { color: var(--muted); font-size: 13px; min-width: 76px; }
+  select { background: #151922; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; }
+  .selected-info { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; margin-bottom: 12px; color: var(--muted); min-height: 44px; }
+  .selected-info b { color: var(--text); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  button.btn { background: #262c3b; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.btn:hover:not(:disabled) { background: #30384b; }
+  button.btn:disabled { opacity: .45; cursor: not-allowed; }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #0b1020; }
+  button.btn.danger { background: #3a1d20; border-color: #6d2a2f; color: #ffb4b7; }
+  button.btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+
+  #log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; font-size: 13.5px; }
+  #log li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  #log li:last-child { border-bottom: 0; }
+  #log .ok { color: #6fd6a3; } #log .err { color: #ff9a9d; } #log .info { color: var(--muted); }
+  #log .sub { margin: 3px 0 0 14px; color: var(--muted); font-size: 12.5px; }
+  @media (max-width: 560px) {
+    section { padding: 14px 10px; }
+    .row { gap: 4px; } .row-label { width: 14px; }
+    .seat { flex: 1 1 0; min-width: 0; width: auto; height: 44px; font-size: 11px; border-radius: 8px 8px 5px 5px; }
+    .seat .tx { display: none; }
+    .screen { margin: 0 4% 22px; }
+  }
+  footer { padding: 0 24px 24px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cinema Ticket Booking: seat status demo</h1>
+  <p id="subtitle">Concurrency Control Demo</p>
+</header>
+
+<main>
+  <div class="col">
+  <section aria-label="Seat map">
+    <h2>Seat map</h2>
+    <div class="screen" aria-hidden="true"></div>
+    <div class="screen-label" aria-hidden="true">SCREEN</div>
+    <div id="map"></div>
+    <div class="legend">
+      <span><i style="background:var(--avail)"></i>Available</span>
+      <span><i style="background:var(--held)"></i>Held (time-limited)</span>
+      <span><i style="background:var(--booked)"></i>Booked</span>
+      <span><i style="background:repeating-linear-gradient(45deg,#e5484d,#e5484d 3px,#a8262b 3px,#a8262b 6px)"></i>Double booked (bug)</span>
+    </div>
+  </section>
+
+  <section aria-label="Results log">
+    <h2>Results</h2>
+    <ul id="log" aria-live="polite"><li class="info">Nothing yet. Select a seat and try booking it.</li></ul>
+  </section>
+  </div>
+
+  <div>
+    <section aria-label="Controls">
+      <div class="stats">
+        <div class="stat"><b id="st-tickets">0</b><span>Tickets sold</span></div>
+        <div class="stat" id="st-double-box"><b id="st-double">0</b><span>Seats double booked</span></div>
+      </div>
+
+      <h2>Booking mode</h2>
+      <div class="modes" id="modes">
+        <label class="mode"><input type="radio" name="mode" value="baseline"><b>Baseline (no lock)</b>
+          <span>READ COMMITTED. Check the seat, then write. Two users can both succeed.</span></label>
+        <label class="mode"><input type="radio" name="mode" value="pessimistic"><b>Pessimistic locking</b>
+          <span>SELECT … FOR UPDATE locks the seat row first. Others wait, then see "booked".</span></label>
+        <label class="mode"><input type="radio" name="mode" value="repeatable"><b>Repeatable Read + retry</b>
+          <span>The later writer gets a serialization error (40001), retries, then sees "booked".</span></label>
+        <label class="mode"><input type="radio" name="mode" value="optimistic"><b>Optimistic locking</b>
+          <span>No lock. UPDATE only if the version is unchanged, plus a UNIQUE constraint.</span></label>
+      </div>
+
+      <h2>Act</h2>
+      <div class="field">
+        <label class="t" for="user">Acting as</label>
+        <select id="user"></select>
+      </div>
+      <div class="selected-info" id="sel-info">Click a seat to select it.</div>
+      <div class="actions">
+        <button class="btn" id="b-hold" disabled>Hold seat</button>
+        <button class="btn" id="b-release" disabled>Release</button>
+        <button class="btn primary" id="b-book" disabled>Book seat</button>
+      </div>
+      <p class="hint">Open this page in two windows, act as different users, and book the same seat.</p>
+
+      <h2 style="margin-top:18px">Simulate a race</h2>
+      <div class="field">
+        <label class="t" for="n">Users</label>
+        <select id="n"><option>2</option><option>5</option><option>10</option><option>20</option></select>
+        <button class="btn danger" id="b-race" disabled>Everyone books the selected seat at once</button>
+      </div>
+      <div class="actions"><button class="btn" id="b-reset">Reset all seats</button></div>
+      <p class="hint">Switching mode also resets the data.</p>
+    </section>
+  </div>
+</main>
+<footer id="footer">Connecting to PostgreSQL…</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let state = null, selected = null, busy = false, firstLog = true;
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  return res.json();
+}
+function userId() { return Number($('user').value); }
+function userName() { return $('user').selectedOptions[0].textContent; }
+function seatById(id) { return state && state.seats.find((s) => s.id === id); }
+
+function logLine(kind, text, subs) {
+  const ul = $('log');
+  if (firstLog) { ul.innerHTML = ''; firstLog = false; }
+  const li = document.createElement('li');
+  li.innerHTML = `<span class="${kind}">${esc(text)}</span>` +
+    (subs ? subs.map((s) => `<div class="sub">${esc(s)}</div>`).join('') : '');
+  ul.prepend(li);
+}
+
+function symbol(s) {
+  if (s.double) return '⚠<span class="tx"> double</span>';
+  if (s.status === 'held') return `⏱<span class="tx"> ${s.hold_left}s</span>`;
+  if (s.status === 'booked') return '✓<span class="tx"> booked</span>';
+  return '<span class="tx">free</span>&nbsp;';
+}
+
+function render() {
+  if (!state) return;
+  const rows = {};
+  state.seats.forEach((s) => (rows[s.row] = rows[s.row] || []).push(s));
+  $('map').innerHTML = Object.keys(rows).map((r) =>
+    `<div class="row"><span class="row-label">${r}</span>` + rows[r].map((s) => {
+      const cls = ['seat', s.double ? 'double' : s.status, s.id === selected ? 'selected' : ''].join(' ');
+      const who = s.double ? ` by ${s.tickets.join(' and ')}` : s.held_by ? ` by ${s.held_by}` : '';
+      return `<button class="${cls}" data-id="${s.id}" aria-label="Seat ${s.label}, ${s.double ? 'double booked' : s.status}${who}" aria-pressed="${s.id === selected}">` +
+             `${s.label}<small>${symbol(s)}</small></button>`;
+    }).join('') + '</div>').join('');
+  $('map').querySelectorAll('.seat').forEach((b) => b.addEventListener('click', () => select(Number(b.dataset.id))));
+
+  if (state.subtitle) $('subtitle').textContent = state.subtitle;
+  $('footer').textContent = `Running on PostgreSQL ${state.db.version} · ${state.db.host}:${state.db.port} · database ${state.db.name}`;
+  $('st-tickets').textContent = state.stats.tickets;
+  const d = state.stats.double_booked_seats;
+  $('st-double').textContent = d;
+  $('st-double-box').className = 'stat ' + (d > 0 ? 'bad' : 'good');
+  document.querySelectorAll('input[name=mode]').forEach((r) => (r.checked = r.value === state.mode));
+
+  const s = seatById(selected);
+  $('sel-info').innerHTML = !s ? 'Click a seat to select it.' :
+    `<b>Seat ${s.label}</b> · ${s.double ? 'double booked by ' + esc(s.tickets.join(' and '))
+      : s.status === 'held' ? 'held by ' + esc(s.held_by) + ' (' + s.hold_left + 's left)'
+      : s.status === 'booked' ? 'booked' + (s.tickets.length ? ' by ' + esc(s.tickets[0]) : '')
+      : 'available'} · version ${s.version}`;
+  ['b-hold', 'b-release', 'b-book', 'b-race'].forEach((id) => ($(id).disabled = !s || busy));
+}
+
+function select(id) { selected = id; render(); }
+
+async function refresh() {
+  if (busy) return;
+  try { state = await api('/api/seats'); render(); } catch (e) { /* server restarting */ }
+}
+
+async function act(kind) {
+  const s = seatById(selected); if (!s) return;
+  busy = true; render();
+  const t0 = performance.now();
+  try {
+    const res = await api('/api/' + kind, {seat_id: s.id, user_id: userId()});
+    const ms = Math.round(performance.now() - t0);
+    logLine(res.ok ? 'ok' : 'err', `${userName()} → ${kind} ${s.label}: ${res.message} (${ms} ms)`);
+  } finally { busy = false; await refresh(); }
+}
+
+async function runRace() {
+  const s = seatById(selected); if (!s) return;
+  const n = Number($('n').value);
+  busy = true; render();
+  try {
+    const res = await api('/api/race', {seat_id: s.id, n});
+    const won = res.results.filter((r) => r.ok).length;
+    const kind = won === 1 ? 'ok' : 'err';
+    const head = won === 1
+      ? `Race on ${s.label}: ${n} users, exactly 1 booked it (${res.total_ms} ms total)`
+      : `Race on ${s.label}: ${n} users, ${won} bookings succeeded (${res.total_ms} ms total)` + (won > 1 ? ' ← DOUBLE BOOKING' : '');
+    logLine(kind, head, res.results.map((r) => `${r.user}: ${r.ok ? 'booked' : 'rejected'}, ${r.ms} ms${r.retries ? ', ' + r.retries + ' retry' : ''}${r.ok ? '' : ' · ' + r.message}`));
+  } finally { busy = false; await refresh(); }
+}
+
+async function setMode(mode) {
+  busy = true;
+  await api('/api/mode', {mode});
+  busy = false; selected = null; firstLog = true;
+  $('log').innerHTML = `<li class="info">Mode changed to ${esc(mode)}. Data reset.</li>`; firstLog = false;
+  await refresh();
+}
+
+async function init() {
+  state = await api('/api/seats');
+  $('user').innerHTML = state.users.map((u, i) => `<option value="${i + 1}">${esc(u)}</option>`).join('');
+  document.querySelectorAll('input[name=mode]').forEach((r) =>
+    r.addEventListener('change', () => r.checked && setMode(r.value)));
+  $('b-hold').onclick = () => act('hold');
+  $('b-release').onclick = () => act('release');
+  $('b-book').onclick = () => act('book');
+  $('b-race').onclick = runRace;
+  $('b-reset').onclick = async () => { await api('/api/reset', {}); firstLog = true; $('log').innerHTML = '<li class="info">All seats reset.</li>'; firstLog = false; refresh(); };
+  render();
+  setInterval(refresh, 1000);
+}
+init();
+</script>
+</body>
+</html>
