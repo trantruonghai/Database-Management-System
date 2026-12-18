@@ -1,4 +1,4 @@
--- shortcut: temporary 6-table schema and seed data, replace with Part 2 SQL scripts once merged
+-- shortcut: temporary 6-table schema and seed data, replace with the main schema SQL once merged
 -- PostgreSQL 16+
 
 DROP TABLE IF EXISTS tickets, bookings, seats, showtimes, movies, users CASCADE;

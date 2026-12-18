@@ -1,4 +1,4 @@
-"""Automated concurrency tests & Optimistic vs Pessimistic benchmark (Part 4)."""
+"""Automated concurrency tests & Optimistic vs Pessimistic benchmark."""
 
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -10,14 +10,16 @@ import time
 import psycopg
 
 ROOT = Path(__file__).resolve().parent
+PART3_SQL = ROOT.parent / "part3-pessimistic-locking" / "01_pessimistic_locking.sql"
 DEFAULT_DSN = "postgresql://postgres:postgres@127.0.0.1:5432/cinema_booking_test"
 
 
 def reset_db(dsn: str) -> None:
+    assert PART3_SQL.exists(), f"Missing Part 3 SQL file: {PART3_SQL}"
     with psycopg.connect(dsn, autocommit=True) as conn:
         with conn.cursor() as cur:
-            for name in ("01_temp_schema.sql", "02_optimistic_locking.sql", "03_pessimistic_baseline.sql"):
-                cur.execute((ROOT / name).read_text(encoding="utf-8"))
+            for path in (ROOT / "01_temp_schema.sql", ROOT / "02_optimistic_locking.sql", PART3_SQL):
+                cur.execute(path.read_text(encoding="utf-8"))
 
 
 def reset_tickets(conn: psycopg.Connection) -> None:

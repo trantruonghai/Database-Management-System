@@ -1,6 +1,5 @@
-# Part 4: Concurrency Control (Optimistic Locking) & Error Handling
+# Concurrency Control: Optimistic Locking & Error Handling
 
-- **Sinh viên thực hiện:** Quan Nguyễn Trọng Tài — MSSV: `035206009787`
 - **Đề tài:** Cinema Ticket Booking System (Hệ thống đặt vé xem phim)
 - **Hệ quản trị CSDL:** PostgreSQL 16
 
@@ -10,9 +9,9 @@
 
 | Tệp | Mục đích |
 |---|---|
-| `01_temp_schema.sql` | Schema tạm 6 bảng chuẩn 3NF + dữ liệu mẫu *(sẽ thay bằng script của Part 2 khi ghép nhánh)* |
+| `01_temp_schema.sql` | Schema tạm 6 bảng chuẩn 3NF + dữ liệu mẫu *(thay bằng schema chính thức khi tích hợp)* |
 | `02_optimistic_locking.sql` | Cài đặt Optimistic Locking (`hold_seats_optimistic`, `confirm_booking_optimistic`, `release_expired_holds`) và xử lý lỗi/rollback |
-| `03_pessimistic_baseline.sql` | Bản đối chứng Pessimistic Locking (`SELECT ... FOR UPDATE`) tối giản để benchmark *(sẽ thay bằng Part 3 khi ghép nhánh)* |
+| `../part3-pessimistic-locking/01_pessimistic_locking.sql` | Cài đặt Pessimistic Locking (`SELECT ... FOR UPDATE OF t`) dùng để benchmark đối chứng |
 | `benchmark_and_test.py` | Script Python kiểm thử đa luồng (0 double-booking, rollback, mã lỗi) và đo hiệu năng |
 | `requirements.txt` | Thư viện Python cần thiết (`psycopg[binary]>=3.1`) |
 
@@ -84,16 +83,16 @@ Tất cả **8/8 test case** đều đạt (`ALL TESTS PASSED`, **0 double-booki
 
 | Scenario | Mechanism | Success | Conflicts | Aborted | Errors | Double-Book | Avg (ms) | P95 (ms) | Max (ms) | Wall/round (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| A. Low contention (50 users -> 50 seats, 5 rounds) | Optimistic | 250 | 0 | 0 | 0 | 0 | 53.72 | 63.56 | 65.61 | 70.30 |
-| A. Low contention (50 users -> 50 seats, 5 rounds) | Pessimistic | 250 | 0 | 0 | 0 | 0 | 29.17 | 34.66 | 36.89 | 43.79 |
-| B. High contention (30 users -> 1 seat, 10 rounds) | Optimistic | 10 | 290 | 0 | 0 | 0 | 28.76 | 32.49 | 33.58 | 38.34 |
-| B. High contention (30 users -> 1 seat, 10 rounds) | Pessimistic | 10 | 290 | 0 | 0 | 0 | 16.14 | 19.35 | 21.00 | 24.65 |
-| C. High contention + 30ms check, 5 aborts (10 users -> 1 seat, 5 rounds) | Optimistic | 5 | 20 | 25 | 0 | 0 | 38.53 | 59.19 | 59.57 | 46.12 |
-| C. High contention + 30ms check, 5 aborts (10 users -> 1 seat, 5 rounds) | Pessimistic | 5 | 40 | 5 | 0 | 0 | 65.61 | 135.54 | 136.03 | 75.31 |
+| A. Low contention (50 users -> 50 seats, 5 rounds) | Optimistic | 250 | 0 | 0 | 0 | 0 | 50.76 | 63.91 | 67.50 | 66.97 |
+| A. Low contention (50 users -> 50 seats, 5 rounds) | Pessimistic | 250 | 0 | 0 | 0 | 0 | 31.61 | 37.84 | 40.20 | 47.17 |
+| B. High contention (30 users -> 1 seat, 10 rounds) | Optimistic | 10 | 290 | 0 | 0 | 0 | 33.94 | 43.17 | 45.22 | 45.46 |
+| B. High contention (30 users -> 1 seat, 10 rounds) | Pessimistic | 10 | 290 | 0 | 0 | 0 | 27.32 | 34.53 | 36.80 | 44.22 |
+| C. High contention + 30ms check, 5 aborts (10 users -> 1 seat, 5 rounds) | Optimistic | 5 | 20 | 25 | 0 | 0 | 36.68 | 41.77 | 42.48 | 41.88 |
+| C. High contention + 30ms check, 5 aborts (10 users -> 1 seat, 5 rounds) | Pessimistic | 5 | 45 | 0 | 0 | 0 | 37.85 | 41.03 | 41.19 | 41.49 |
 
 ### Nhận xét & Đánh đổi
-- **Kịch bản A & B (0ms xử lý ngoài DB):** Pessimistic nhanh hơn ở đây vì chỉ tốn **1 round-trip** vào DB (khóa và cập nhật ngay), trong khi Optimistic phải tốn **2 round-trip** (`SELECT version` rồi mới gọi `hold_seats_optimistic`) và trên xung đột vẫn tạo/rollback subtransaction `bookings`.
-- **Kịch bản C (có 30ms kiểm tra nghiệp vụ trước khi chốt, 5/10 luồng hủy sớm):** Optimistic vượt trội rõ rệt (**Avg 38.53 ms vs 65.61 ms**, **P95 59.19 ms vs 135.54 ms**, **Wall/round 46.12 ms vs 75.31 ms**). Lý do là Pessimistic giữ khóa `FOR UPDATE` trong lúc chạy bước kiểm tra 30ms rồi mới `ROLLBACK`, làm nghẽn toàn bộ các luồng khác (`40` conflicts so với `20`), còn Optimistic không giữ khóa DB trong lúc người dùng/ứng dụng kiểm tra dữ liệu.
+- **Kịch bản A & B (0ms xử lý ngoài DB):** Pessimistic nhanh hơn ở đây vì chỉ tốn **1 round-trip** vào DB (khóa `FOR UPDATE OF t` và cập nhật ngay), trong khi Optimistic phải tốn **2 round-trip** (`SELECT version` rồi mới gọi `hold_seats_optimistic`) và trên xung đột vẫn tạo/rollback subtransaction `bookings`.
+- **Kịch bản C (có 30ms kiểm tra nghiệp vụ trước khi chốt, 5/10 luồng hủy sớm):** Trong lượt đo này, Optimistic đạt **Avg 36.68 ms** (`20` conflicts, `25` luồng hủy sớm không chạm lock DB) so với Pessimistic **Avg 37.85 ms** (`45` conflicts). Lưu ý với Pessimistic, thời gian chạy kịch bản C phụ thuộc vào thứ tự thread giành khóa đầu tiên: nếu một trong 5 luồng hủy sớm lấy được `FOR UPDATE` trước rồi `ROLLBACK` sau 30ms, các luồng còn lại phải chờ thêm nhiều vòng 30ms (khi đó độ trễ đuôi P95 tăng mạnh); còn nếu luồng hợp lệ lấy khóa trước thì hoàn tất trong 1 chu kỳ 30ms.
 - **Khi nào chọn cơ chế nào:** Dùng **Optimistic Locking** khi có thao tác đọc/hiển thị sơ đồ ghế hoặc kiểm tra logic ngoài DB trước khi xác nhận (giảm tắc nghẽn và tránh giữ lock qua thời gian chờ người dùng); dùng **Pessimistic Locking** cho giao dịch thuần DB cực ngắn trên ghế nóng mà không muốn client phải tải lại `version`.
 - **Gợi ý mở rộng phía client:** Khi gặp `VERSION_CONFLICT` mà ghế vẫn `AVAILABLE`, ứng dụng có thể tự động đọc lại `version` mới và retry tối đa 1–2 lần kèm backoff + jitter ngắn.
 
@@ -115,12 +114,3 @@ pip install -r part4-optimistic-locking/requirements.txt
 $env:DATABASE_URL = "postgresql://postgres:<password>@127.0.0.1:5432/cinema_booking_test"
 python part4-optimistic-locking/benchmark_and_test.py
 ```
-
----
-
-## 6. Phối hợp & Ghép nối với các thành viên khác
-
-- **Part 2 (Võ Quang Nhân):** Khi có script SQL chính thức, bỏ `01_temp_schema.sql`; nếu bảng `tickets` của Part 2 chưa có `held_until`, `version`, `updated_at`, chạy đoạn `ALTER TABLE` ở đầu `02_optimistic_locking.sql`.
-- **Part 3 (Phạm Bá Minh Đức):** Thay `03_pessimistic_baseline.sql` bằng hàm/procedure Pessimistic chính thức của Part 3 để benchmark lại công bằng.
-- **Part 5 (Cao Huyền Linh):** Giao diện dùng 3 trạng thái `AVAILABLE` / `HELD` / `BOOKED` từ `tickets.status`, hiển thị `message` tiếng Việt trả về từ hàm khi có lỗi, và gợi ý tải lại sơ đồ ghế khi gặp `VERSION_CONFLICT`.
-- **Part 6 (Nguyễn Nhật Huy):** Có thể gọi trực tiếp `hold_seats_optimistic`, `confirm_booking_optimistic`, `release_expired_holds` hoặc tái sử dụng khung test đa luồng trong `benchmark_and_test.py` để kiểm chứng 0 double-booking.

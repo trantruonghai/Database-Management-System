@@ -1,7 +1,6 @@
--- Part 4: Concurrency Control (Optimistic Locking) & Error Handling
--- Author: Quan Nguyen Trong Tai (035206009787)
+-- Concurrency Control: Optimistic Locking & Error Handling
 --
--- Integration snippet for Part 2 schema (uncomment if Part 2 tickets table lacks these columns):
+-- Optional migration snippet if the tickets table lacks these columns:
 -- ALTER TABLE tickets
 --     ADD COLUMN IF NOT EXISTS held_until TIMESTAMPTZ,
 --     ADD COLUMN IF NOT EXISTS version    INT NOT NULL DEFAULT 1 CHECK (version >= 1),
