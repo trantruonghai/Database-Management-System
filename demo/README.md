@@ -1,56 +1,43 @@
-# Cinema seat demo (Demo Interface)
+# CineLock — Ứng dụng Web Đặt Vé Xem Phim
 
-A web page that shows seat status (`AVAILABLE` / `HELD` / `BOOKED`) and lets the team reproduce and fix
-double booking live on **PostgreSQL**. No `pip install` needed: Python 3 standard library only.
+Ứng dụng web đặt vé xem phim hoàn chỉnh chạy bằng **Python 3 (chỉ thư viện chuẩn, không cần `pip install`)** + **PostgreSQL**, tích hợp trực tiếp:
+- Schema & dữ liệu mẫu: `../part2_sql_scripts/{schema,seed}.sql`
+- Khóa bi quan (Pessimistic Locking): `../part3-pessimistic-locking/01_pessimistic_locking.sql`
+- Khóa lạc quan (Optimistic Locking): `../part4-optimistic-locking/02_optimistic_locking.sql`
 
-## Run it
+## Chạy nhanh
 
 ```powershell
-cd demo
-$env:PGPASSWORD = "yourpassword"        # bash: export PGPASSWORD=yourpassword
-python app.py                           # then open http://localhost:8000
-python smoke_test.py                    # automated check of all four modes
+$env:PGPASSWORD = "yourpassword"
+py demo/app.py                 # mở http://localhost:8000
+py demo/smoke_test.py          # chạy kiểm thử tự động toàn luồng
 ```
 
-| Variable | Default | Meaning |
+### Tài khoản dùng thử sẵn
+- `user1@example.com` / `123456`
+- `user2@example.com` / `123456` *(tất cả `user1..user50@example.com` đều dùng mật khẩu `123456`)*
+- Hoặc bấm **Đăng ký** để tạo tài khoản mới.
+
+## Các màn hình chính
+
+1. **Đặt vé — Phim & Lịch chiếu:** Hiển thị danh sách phim, thời lượng, phân loại độ tuổi, giá vé, số ghế trống thực tế theo từng suất chiếu.
+2. **Chọn ghế & Thanh toán:** Chọn tối đa 8 ghế trên sơ đồ phòng chiếu co giãn không tràn khung; chuyển đổi linh hoạt giữa `Optimistic (version)` và `Pessimistic (FOR UPDATE)`. Giữ ghế 5 phút có đồng hồ đếm ngược (tự phục hồi khi tải lại trang), chọn phương thức thanh toán mô phỏng (`QR Ngân hàng`, `Ví MoMo`, `Thẻ nội địa`), xuất vé điện tử.
+3. **Vé của tôi:** Xem lịch sử đơn `Đang giữ`, `Đã xác nhận`, `Đã hủy`, `Hết hạn`; thanh toán tiếp hoặc hủy giữ chỗ.
+4. **Demo tranh chấp:** Mô phỏng 2–20 người dùng cùng bấm đặt 1 ghế theo 4 chế độ (`baseline`, `pessimistic`, `repeatable` retry `40001`, `optimistic`) và nút **Reset dữ liệu mẫu**.
+
+## Biến môi trường
+
+| Biến | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `PGHOST`, `PGPORT` | `localhost`, `5432` | PostgreSQL server |
-| `PGUSER`, `PGPASSWORD` | `postgres`, empty | Login |
-| `PGDATABASE` | `cinema_demo` | Created automatically if missing. **The demo drops and recreates its tables here on every reset, use a dedicated database.** |
-| `PORT` | `8000` | Web port |
-| `RACE_DELAY` | `0.2` | Seconds between "check seat" and "write" (makes the race visible). Use `0` for benchmarks. |
-| `HOLD_SECONDS` | `30` | How long a held seat is kept |
-| `SQL_DIR` | `../part2_sql_scripts` | Folder containing `schema.sql` and `seed.sql` |
+| `PGHOST`, `PGPORT` | `127.0.0.1`, `5432` | Địa chỉ PostgreSQL |
+| `PGUSER`, `PGPASSWORD` | `postgres`, rỗng | Tài khoản DB |
+| `PGDATABASE` | `cinema_booking_app` | Tự tạo nếu chưa có; **dữ liệu được giữ nguyên qua các lần khởi động lại** cho tới khi bấm Reset |
+| `HOST`, `PORT` | `127.0.0.1`, `8000` | Địa chỉ web server |
+| `HOLD_SECONDS` | `300` | Thời gian giữ ghế (giây) |
+| `RACE_DELAY` | `0.2` | Độ trễ mô phỏng tranh chấp (giây) |
+| `SESSION_SECRET` | ngẫu nhiên mỗi lần chạy | Khóa ký cookie phiên đăng nhập |
+| `SQL_DIR` | `../part2_sql_scripts` | Thư mục chứa `schema.sql` và `seed.sql` |
 
-## Integration with the database & concurrency modules
-
-On startup and every mode switch/reset, `app.py` loads:
-- `../part2_sql_scripts/schema.sql` and `../part2_sql_scripts/seed.sql` (override via `SQL_DIR`)
-- `../part3-pessimistic-locking/01_pessimistic_locking.sql`
-- `../part4-optimistic-locking/02_optimistic_locking.sql`
-
-| Mode | Database mechanism used | What you see |
-| --- | --- | --- |
-| Baseline | `READ COMMITTED`, no lock (direct `INSERT` into `bookings` & `tickets`) | Several users book the same seat: red striped seat, "Seats double booked" above 0 |
-| Pessimistic | `READ COMMITTED` + `hold_seats_pessimistic` (`SELECT ... FOR UPDATE OF t`) + `confirm_booking_pessimistic` | One winner (`version` `1 -> 2 -> 3`), others wait then receive conflict message |
-| Repeatable Read + retry | `REPEATABLE READ` + `hold_seats_pessimistic` / `confirm_booking_pessimistic`, retrying `40001` | One winner, losing concurrent transactions hit `SERIALIZATION_FAILURE`, retry, then see booked |
-| Optimistic | No lock during read; `hold_seats_optimistic` (`WHERE version = ...`) + `confirm_booking_optimistic` + `UNIQUE (showtime_id, seat_id)` | One winner (`version` `1 -> 2 -> 3`), others get a clear conflict message and rollback |
-
-Hold / Release buttons call `hold_seats_pessimistic` / `hold_seats_optimistic`, `cancel_booking_pessimistic`, and `release_expired_holds()`.
-The `UNIQUE (showtime_id, seat_id)` constraint is kept only in optimistic mode so baseline can reproduce double booking and pessimistic/repeatable prove locking or isolation alone prevents it.
-
-Note: `docs/screenshots/` contains earlier UI preview screenshots (5x8 seat grid) captured prior to integrating `part2_sql_scripts/` (10x10 `Room 1` grid).
-
-## GitHub Actions
-
-`.github/workflows/demo-test.yml` starts PostgreSQL 16, runs `smoke_test.py` on every push and pull
-request, and prints the result table in the run's Summary.
-
-## What has been verified, and what has not
-
-Verified on **PostgreSQL 16.16** (Windows, Python 3.14 stdlib only via `smoke_test.py`):
-- All four modes (`baseline`, `pessimistic`, `repeatable`, `optimistic`) with 2, 5, 10, and 20 concurrent users checked with direct SQL (`baseline` produces double-bookings; `pessimistic`, `repeatable`, and `optimistic` produce 1 `BOOKED` ticket at `version=3` and 0 double-bookings; `repeatable` logs `n-1` serialization retries).
-- `GET /` HTTP 200 check, pessimistic hold/expire/release flow, optimistic hold/confirm flow, and `release_expired_holds()`.
-- Automatic database creation (`cinema_demo`), loading `part2_sql_scripts/{schema,seed}.sql`, `part3-pessimistic-locking/01_pessimistic_locking.sql`, and `part4-optimistic-locking/02_optimistic_locking.sql`.
-
-Not verified: running `.github/workflows/demo-test.yml` on GitHub Actions, SSL connections (`pgwire.py` does not support SSL, so managed cloud databases requiring SSL will not work), and live interactive browser rendering after switching to the 10x10 `Room 1` layout.
+## Lưu ý
+- Thanh toán ở bước xác nhận là **thanh toán mô phỏng** (chưa nối cổng thanh toán thật).
+- `pgwire.py` không hỗ trợ SSL nên chỉ dùng cho PostgreSQL cục bộ/nội bộ.

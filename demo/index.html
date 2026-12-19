@@ -1,274 +1,1091 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cinema seat demo</title>
+<title>CineLock — Đặt vé xem phim</title>
 <style>
   :root {
-    --bg: #12141a; --panel: #1b1f29; --line: #2c3240; --text: #e8eaf0; --muted: #9aa3b5;
-    --avail: #2e9d6b; --held: #e0a526; --booked: #5b6472; --bad: #e5484d; --accent: #6c8cff;
+    --bg: #0c0f15;
+    --panel: #151923;
+    --panel-2: #1c2230;
+    --line: #283144;
+    --text: #eef1f7;
+    --muted: #94a0b8;
+    --accent: #f5b942;
+    --accent-2: #6c8cff;
+    --avail: #1f8a5e;
+    --held: #d99b1e;
+    --booked: #424b5f;
+    --mine: #3b82f6;
+    --bad: #e5484d;
+    --ok: #34d399;
+    --radius: 14px;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { padding: 18px 24px 6px; }
-  h1 { margin: 0; font-size: 20px; font-weight: 650; }
-  header p { margin: 4px 0 0; color: var(--muted); }
-  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 20px;
-         padding: 16px 24px 28px; align-items: start; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 12px 16px 24px; } header { padding: 16px 16px 4px; } }
-  .col { display: grid; gap: 20px; align-content: start; min-width: 0; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
-  h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+               font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
 
-  .screen { height: 10px; margin: 0 8% 22px; border-radius: 50% / 100% 100% 0 0;
-            background: linear-gradient(#aab7ff, #4a5ac7); opacity: .85; box-shadow: 0 8px 28px rgba(108,140,255,.35); }
-  .screen-label { text-align: center; color: var(--muted); font-size: 12px; margin: -16px 0 14px; letter-spacing: .2em; }
-  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; justify-content: center; }
-  .row-label { width: 18px; color: var(--muted); font-weight: 600; text-align: center; }
-  .seat { flex: 0 1 52px; min-width: 0; width: 52px; height: 48px; border-radius: 10px 10px 6px 6px; border: 2px solid transparent;
-          color: #fff; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer;
-          display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; padding: 0; }
-  .seat small { font-size: 11px; font-weight: 500; opacity: .95; }
+  /* Header */
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(12, 15, 21, 0.92); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner {
+    max-width: 1240px; margin: 0 auto; padding: 12px 20px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 9px; border: 0; background: none;
+    cursor: pointer; padding: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.02em;
+  }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(135deg, #f5b942, #e07b22); color: #161004;
+    display: grid; place-items: center; font-weight: 900; font-size: 16px;
+  }
+  .nav { display: flex; gap: 4px; margin-left: 8px; flex: 1; flex-wrap: wrap; }
+  .nav-btn {
+    background: none; border: 1px solid transparent; border-radius: 9px;
+    padding: 7px 14px; color: var(--muted); font-weight: 600; cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .nav-btn:hover { color: var(--text); background: var(--panel); }
+  .nav-btn.active { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+  .user-box { display: flex; align-items: center; gap: 10px; }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 50%; background: var(--accent-2);
+    color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center;
+  }
+  .user-name { font-weight: 600; font-size: 14px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Layout */
+  .container { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
+  .hero { margin-bottom: 24px; }
+  .hero h1 { margin: 0 0 6px; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.02em; }
+  .hero p { margin: 0; color: var(--muted); max-width: 680px; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .section-title { margin: 0 0 12px; font-size: 13px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 15px; font-weight: 650; font-size: 14px; cursor: pointer;
+    transition: background .15s, border-color .15s, opacity .15s;
+  }
+  .btn:hover:not(:disabled) { background: #262f42; border-color: #3a4763; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #1a1204; }
+  .btn.primary:hover:not(:disabled) { background: #ffc95b; border-color: #ffc95b; }
+  .btn.danger { background: #36191e; border-color: #6b2930; color: #ffb5b9; }
+  .btn.danger:hover:not(:disabled) { background: #4a2128; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 6px 10px; }
+  .btn.ghost:hover { color: var(--text); background: var(--panel-2); }
+  .btn.sm { padding: 6px 11px; font-size: 13px; border-radius: 8px; }
+  .btn.block { width: 100%; }
+  .btn:focus-visible, .seat:focus-visible, .showtime-pill:focus-visible {
+    outline: 2px solid #fff; outline-offset: 2px;
+  }
+
+  /* Alert banner */
+  .alert {
+    border-radius: 10px; padding: 10px 13px; font-size: 13.5px; margin-bottom: 14px;
+    border: 1px solid var(--line); background: var(--panel-2);
+  }
+  .alert.ok { border-color: rgba(52,211,153,.4); background: rgba(16,185,129,.12); color: #9cf2cd; }
+  .alert.err { border-color: rgba(229,72,77,.45); background: rgba(229,72,77,.14); color: #ffb4b7; }
+  .alert.warn { border-color: rgba(245,185,66,.45); background: rgba(245,185,66,.12); color: #ffe09a; }
+
+  /* View 1: Movies */
+  .movie-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+  .movie-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .poster {
+    height: 158px; padding: 14px 16px; position: relative;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .poster-top { display: flex; justify-content: space-between; align-items: center; }
+  .rating-badge {
+    background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25);
+    border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700;
+  }
+  .duration-badge { font-size: 12px; color: rgba(255,255,255,.9); background: rgba(0,0,0,.45); padding: 2px 8px; border-radius: 6px; }
+  .poster-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; text-shadow: 0 2px 12px rgba(0,0,0,.55); }
+  .movie-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .movie-genre { color: var(--muted); font-size: 13px; }
+  .showtime-list { display: grid; gap: 8px; }
+  .showtime-pill {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    width: 100%; text-align: left; cursor: pointer;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px;
+    transition: border-color .15s, background .15s;
+  }
+  .showtime-pill:hover { border-color: var(--accent); background: #22293a; }
+  .st-left b { font-size: 15px; color: var(--text); }
+  .st-left span { display: block; font-size: 12px; color: var(--muted); }
+  .st-right { text-align: right; }
+  .st-price { font-weight: 700; color: var(--accent); font-size: 13.5px; display: block; }
+  .st-avail { font-size: 11.5px; color: var(--ok); }
+
+  /* View 2: Booking & Seat Map (overlap-proof grid) */
+  .booking-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .booking-title h1 { margin: 0; font-size: 22px; }
+  .booking-title p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+  .booking-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(300px, 370px);
+    gap: 20px;
+    align-items: start;
+  }
+  .seat-panel { min-width: 0; overflow: hidden; }
+  .screen-arc {
+    height: 8px; width: 76%; margin: 4px auto 8px;
+    border-radius: 50% / 100% 100% 0 0;
+    background: linear-gradient(90deg, transparent, #9eb2ff, #ffffff, #9eb2ff, transparent);
+    box-shadow: 0 6px 24px rgba(108,140,255,.45);
+  }
+  .screen-label { text-align: center; color: var(--muted); font-size: 11px; letter-spacing: .24em; margin-bottom: 18px; }
+  .seat-map { display: grid; gap: 7px; }
+  .seat-row {
+    display: grid;
+    grid-template-columns: 22px repeat(var(--cols, 10), minmax(0, 1fr));
+    gap: 6px;
+    align-items: center;
+  }
+  .row-label { color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; }
+  .seat {
+    width: 100%; min-width: 0; aspect-ratio: 1 / 0.88;
+    border-radius: 8px 8px 5px 5px; border: 2px solid transparent;
+    padding: 0; cursor: pointer; font-weight: 700;
+    font-size: clamp(10px, 1.05vw, 12.5px); line-height: 1;
+    display: grid; place-items: center; color: #fff;
+    transition: transform .08s, border-color .12s;
+  }
+  .seat:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(255,255,255,.65); }
   .seat.available { background: var(--avail); }
-  .seat.held { background: var(--held); color: #1c1503; }
-  .seat.booked { background: var(--booked); }
-  .seat.double { background: repeating-linear-gradient(45deg, var(--bad), var(--bad) 6px, #a8262b 6px, #a8262b 12px); }
-  .seat.selected { border-color: #fff; box-shadow: 0 0 0 3px rgba(108,140,255,.7); }
-  .seat:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 16px; color: var(--muted); font-size: 13px; justify-content: center; }
-  .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
+  .seat.held { background: var(--held); color: #1f1603; }
+  .seat.booked { background: var(--booked); color: #9ea8bd; cursor: not-allowed; }
+  .seat.mine { background: var(--mine); color: #fff; }
+  .seat.selected { background: var(--accent); color: #1b1203; border-color: #fff; box-shadow: 0 0 0 2px rgba(245,185,66,.45); }
+  .seat.double { background: repeating-linear-gradient(45deg, var(--bad), var(--bad) 5px, #9c2026 5px, #9c2026 10px); }
+  .seat:disabled { opacity: .88; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 18px; color: var(--muted); font-size: 12.5px; }
+  .legend i { display: inline-block; width: 13px; height: 13px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
 
-  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
-  .stat { background: #151922; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-  .stat b { display: block; font-size: 26px; line-height: 1.1; }
+  .sidebar { position: sticky; top: 72px; min-width: 0; display: grid; gap: 14px; }
+  .engine-toggle {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    background: #0f131b; border: 1px solid var(--line); border-radius: 10px; padding: 4px;
+  }
+  .engine-toggle button {
+    border: 0; background: none; border-radius: 7px; padding: 7px 8px;
+    font-size: 12.5px; font-weight: 650; color: var(--muted); cursor: pointer;
+  }
+  .engine-toggle button.active { background: var(--panel-2); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 4px 9px; font-size: 13px; font-weight: 700;
+  }
+  .chip button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; line-height: 1; font-size: 14px; }
+  .chip button:hover { color: var(--text); }
+  .summary-row { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); margin: 8px 0; }
+  .summary-row b { color: var(--text); }
+  .summary-total { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; font-size: 16px; }
+  .summary-total b { color: var(--accent); font-size: 20px; }
+  .countdown-box {
+    background: rgba(245,185,66,.12); border: 1px solid rgba(245,185,66,.45);
+    border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .countdown-box span { font-size: 13px; color: #ffe09a; }
+  .countdown-box b { font-size: 18px; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .pay-methods { display: grid; gap: 7px; margin: 10px 0 12px; }
+  .pay-opt {
+    display: flex; align-items: center; gap: 9px; padding: 8px 11px;
+    border: 1px solid var(--line); border-radius: 9px; background: #10141d; cursor: pointer; font-size: 13.5px;
+  }
+  .pay-opt:has(input:checked) { border-color: var(--accent); background: rgba(245,185,66,.08); }
+  .pay-opt input { accent-color: var(--accent); margin: 0; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+
+  /* E-Ticket receipt */
+  .eticket {
+    border: 1px solid rgba(52,211,153,.4); background: linear-gradient(180deg, rgba(16,185,129,.1), var(--panel));
+    border-radius: 12px; padding: 16px; display: grid; gap: 10px;
+  }
+  .eticket-head { display: flex; justify-content: space-between; align-items: center; }
+  .eticket-code { font-weight: 800; font-size: 15px; color: var(--ok); letter-spacing: .04em; }
+  .qr-mock {
+    width: 104px; height: 104px; margin: 4px auto; border-radius: 10px; background: #fff; padding: 8px;
+    background-image:
+      linear-gradient(90deg, #111 25%, transparent 25%, transparent 50%, #111 50%, #111 75%, transparent 75%),
+      linear-gradient(#111 25%, transparent 25%, transparent 50%, #111 50%, #111 75%, transparent 75%);
+    background-size: 16px 16px;
+    background-blend-mode: difference;
+    border: 6px solid #fff;
+  }
+
+  /* View 3: My Bookings */
+  .booking-list { display: grid; gap: 12px; }
+  .booking-item {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: center;
+  }
+  .booking-item h3 { margin: 0 0 4px; font-size: 16px; }
+  .booking-meta { color: var(--muted); font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-left: 8px; }
+  .badge.HELD { background: rgba(245,185,66,.18); color: #ffd473; }
+  .badge.CONFIRMED { background: rgba(52,211,153,.18); color: #7aeab9; }
+  .badge.CANCELLED, .badge.EXPIRED { background: rgba(148,160,184,.18); color: #aeb8cc; }
+
+  /* View 4: Concurrency Demo Lab */
+  .demo-grid { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .field { display: grid; gap: 6px; margin-bottom: 12px; }
+  .field label { color: var(--muted); font-size: 13px; font-weight: 600; }
+  .field select, .field input {
+    background: #0f131b; border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; width: 100%;
+  }
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat { background: #10141d; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 22px; line-height: 1.15; }
   .stat span { color: var(--muted); font-size: 12px; }
   .stat.bad { border-color: var(--bad); } .stat.bad b { color: var(--bad); }
-  .stat.good b { color: var(--avail); }
+  .stat.good b { color: var(--ok); }
+  .race-log { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; }
+  .race-log li { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; display: flex; justify-content: space-between; gap: 12px; }
+  .race-log li:last-child { border-bottom: 0; }
+  .race-log .ok { color: var(--ok); font-weight: 600; }
+  .race-log .err { color: #ff9a9d; }
 
-  .modes { display: grid; gap: 8px; margin-bottom: 18px; }
-  .mode { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; cursor: pointer; background: #151922; }
-  .mode:has(input:checked) { border-color: var(--accent); background: #1a2036; }
-  .mode input { margin-right: 8px; accent-color: var(--accent); }
-  .mode b { font-weight: 650; } .mode span { display: block; color: var(--muted); font-size: 13px; margin-left: 24px; }
-
-  .field { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-  label.t { color: var(--muted); font-size: 13px; min-width: 76px; }
-  select { background: #151922; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; }
-  .selected-info { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; margin-bottom: 12px; color: var(--muted); min-height: 44px; }
-  .selected-info b { color: var(--text); }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-  button.btn { background: #262c3b; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
-  button.btn:hover:not(:disabled) { background: #30384b; }
-  button.btn:disabled { opacity: .45; cursor: not-allowed; }
-  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #0b1020; }
-  button.btn.danger { background: #3a1d20; border-color: #6d2a2f; color: #ffb4b7; }
-  button.btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-  .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
-
-  #log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; font-size: 13.5px; }
-  #log li { padding: 6px 0; border-bottom: 1px solid var(--line); }
-  #log li:last-child { border-bottom: 0; }
-  #log .ok { color: #6fd6a3; } #log .err { color: #ff9a9d; } #log .info { color: var(--muted); }
-  #log .sub { margin: 3px 0 0 14px; color: var(--muted); font-size: 12.5px; }
-  @media (max-width: 560px) {
-    section { padding: 14px 10px; }
-    .row { gap: 4px; } .row-label { width: 14px; }
-    .seat { flex: 1 1 0; min-width: 0; width: auto; height: 44px; font-size: 11px; border-radius: 8px 8px 5px 5px; }
-    .seat .tx { display: none; }
-    .screen { margin: 0 4% 22px; }
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.68);
+    display: grid; place-items: center; padding: 16px;
   }
-  footer { padding: 0 24px 24px; color: var(--muted); font-size: 12.5px; }
+  .modal {
+    width: 100%; max-width: 420px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 16px; padding: 22px;
+    box-shadow: 0 24px 64px rgba(0,0,0,.6);
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .modal-head h2 { margin: 0; font-size: 19px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #0f131b; border-radius: 10px; padding: 4px; margin-bottom: 14px; }
+  .tabs button { border: 0; background: none; border-radius: 7px; padding: 8px; font-weight: 650; color: var(--muted); cursor: pointer; }
+  .tabs button.active { background: var(--panel-2); color: var(--text); }
+  .quick-demo { display: flex; gap: 8px; margin-top: 12px; }
+
+  /* Footer */
+  .footer { max-width: 1240px; margin: 0 auto; padding: 16px 20px 30px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); }
+
+  @media (max-width: 960px) {
+    .booking-grid, .demo-grid { grid-template-columns: 1fr; }
+    .sidebar { position: static; }
+  }
+  @media (max-width: 560px) {
+    .container { padding: 16px 12px 36px; }
+    .card { padding: 13px; }
+    .seat-row { grid-template-columns: 16px repeat(var(--cols, 10), minmax(0, 1fr)); gap: 4px; }
+    .seat { font-size: 9.5px; border-radius: 6px 6px 4px 4px; }
+    .user-name { display: none; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Cinema Ticket Booking: seat status demo</h1>
-  <p id="subtitle">Concurrency Control Demo</p>
+<header class="topbar">
+  <div class="topbar-inner">
+    <button class="brand" id="go-home" type="button">
+      <span class="brand-mark">C</span>
+      <span>CineLock</span>
+    </button>
+    <nav class="nav" aria-label="Điều hướng chính">
+      <button class="nav-btn active" data-view="movies" type="button">Đặt vé</button>
+      <button class="nav-btn" data-view="mine" type="button">Vé của tôi</button>
+      <button class="nav-btn" data-view="demo" type="button">Demo tranh chấp</button>
+    </nav>
+    <div class="user-box" id="user-box"></div>
+  </div>
 </header>
 
-<main>
-  <div class="col">
-  <section aria-label="Seat map">
-    <h2>Seat map</h2>
-    <div class="screen" aria-hidden="true"></div>
-    <div class="screen-label" aria-hidden="true">SCREEN</div>
-    <div id="map"></div>
-    <div class="legend">
-      <span><i style="background:var(--avail)"></i>Available</span>
-      <span><i style="background:var(--held)"></i>Held (time-limited)</span>
-      <span><i style="background:var(--booked)"></i>Booked</span>
-      <span><i style="background:repeating-linear-gradient(45deg,#e5484d,#e5484d 3px,#a8262b 3px,#a8262b 6px)"></i>Double booked (bug)</span>
+<main class="container">
+  <!-- Global feedback banner -->
+  <div id="global-alert" class="alert hidden" role="status" aria-live="polite"></div>
+
+  <!-- VIEW 1: Movies & Showtimes -->
+  <section id="view-movies">
+    <div class="hero">
+      <h1>Phim đang chiếu &amp; Lịch chiếu</h1>
+      <p>Chọn suất chiếu để đặt vé trực tuyến với cơ chế chống đặt trùng ghế thời gian thực (Optimistic &amp; Pessimistic Locking trên PostgreSQL).</p>
+    </div>
+    <div id="movie-grid" class="movie-grid"></div>
+  </section>
+
+  <!-- VIEW 2: Seat Selection & Checkout -->
+  <section id="view-booking" class="hidden">
+    <div class="booking-header">
+      <div class="booking-title">
+        <button class="btn ghost sm" id="btn-back-movies" type="button">← Chọn suất khác</button>
+        <h1 id="bk-title">Đang tải...</h1>
+        <p id="bk-meta"></p>
+      </div>
+    </div>
+
+    <div class="booking-grid">
+      <div class="card seat-panel">
+        <div class="screen-arc" aria-hidden="true"></div>
+        <div class="screen-label">MÀN HÌNH</div>
+        <div id="seat-map" class="seat-map" role="group" aria-label="Sơ đồ ghế"></div>
+        <div class="legend">
+          <span><i style="background:var(--avail)"></i>Trống</span>
+          <span><i style="background:var(--accent)"></i>Đang chọn</span>
+          <span><i style="background:var(--held)"></i>Đang giữ</span>
+          <span><i style="background:var(--mine)"></i>Của bạn</span>
+          <span><i style="background:var(--booked)"></i>Đã đặt</span>
+        </div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="card">
+          <div class="section-title">Cơ chế khóa giao dịch</div>
+          <div class="engine-toggle" role="group" aria-label="Chọn cơ chế khóa">
+            <button type="button" data-engine="optimistic" class="active">Optimistic (version)</button>
+            <button type="button" data-engine="pessimistic">Pessimistic (FOR UPDATE)</button>
+          </div>
+          <p class="hint" id="engine-hint">Không giữ khóa khi người dùng chọn ghế; kiểm tra version khi chốt.</p>
+        </div>
+
+        <div id="bk-alert" class="alert hidden" role="alert"></div>
+        <div id="checkout-panel" class="card"></div>
+      </aside>
     </div>
   </section>
 
-  <section aria-label="Results log">
-    <h2>Results</h2>
-    <ul id="log" aria-live="polite"><li class="info">Nothing yet. Select a seat and try booking it.</li></ul>
+  <!-- VIEW 3: My Bookings -->
+  <section id="view-mine" class="hidden">
+    <div class="hero">
+      <h1>Vé của tôi</h1>
+      <p>Theo dõi các đơn đang giữ chỗ, đã xác nhận thanh toán, đã hủy hoặc hết hạn.</p>
+    </div>
+    <div id="mine-content"></div>
   </section>
-  </div>
 
-  <div>
-    <section aria-label="Controls">
-      <div class="stats">
-        <div class="stat"><b id="st-tickets">0</b><span>Tickets sold</span></div>
-        <div class="stat" id="st-double-box"><b id="st-double">0</b><span>Seats double booked</span></div>
+  <!-- VIEW 4: Concurrency Demo Lab -->
+  <section id="view-demo" class="hidden">
+    <div class="hero">
+      <h1>Phòng thí nghiệm tranh chấp đồng thời</h1>
+      <p>Mô phỏng 2 đến 20 người dùng cùng bấm đặt đúng 1 ghế tại cùng một thời điểm trên chính cơ sở dữ liệu PostgreSQL đang chạy.</p>
+    </div>
+    <div class="demo-grid">
+      <div class="card">
+        <div class="section-title">Thiết lập mô phỏng</div>
+        <div class="field">
+          <label for="demo-showtime">Suất chiếu</label>
+          <select id="demo-showtime"></select>
+        </div>
+        <div class="field">
+          <label for="demo-seat">Ghế mục tiêu</label>
+          <select id="demo-seat"></select>
+        </div>
+        <div class="field">
+          <label for="demo-n">Số người tranh cùng lúc</label>
+          <select id="demo-n">
+            <option value="2">2 người dùng</option>
+            <option value="5" selected>5 người dùng</option>
+            <option value="10">10 người dùng</option>
+            <option value="20">20 người dùng</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="demo-mode">Chế độ xử lý đồng thời</label>
+          <select id="demo-mode">
+            <option value="baseline">Baseline (không khóa — tái hiện lỗi trùng ghế)</option>
+            <option value="pessimistic">Pessimistic (SELECT ... FOR UPDATE OF t)</option>
+            <option value="repeatable">Repeatable Read + retry (bắt lỗi 40001)</option>
+            <option value="optimistic" selected>Optimistic (version + UNIQUE)</option>
+          </select>
+        </div>
+        <div style="display:grid; gap:8px; margin-top:14px;">
+          <button id="btn-run-race" class="btn primary block" type="button">Chạy mô phỏng</button>
+          <button id="btn-demo-reset" class="btn danger block" type="button">Reset dữ liệu mẫu</button>
+        </div>
+        <p class="hint">Lưu ý: Reset sẽ khôi phục toàn bộ bảng mẫu về trạng thái sạch ban đầu.</p>
       </div>
 
-      <h2>Booking mode</h2>
-      <div class="modes" id="modes">
-        <label class="mode"><input type="radio" name="mode" value="baseline"><b>Baseline (no lock)</b>
-          <span>READ COMMITTED. Check the seat, then write. Two users can both succeed.</span></label>
-        <label class="mode"><input type="radio" name="mode" value="pessimistic"><b>Pessimistic locking</b>
-          <span>SELECT … FOR UPDATE locks the seat row first. Others wait, then see "booked".</span></label>
-        <label class="mode"><input type="radio" name="mode" value="repeatable"><b>Repeatable Read + retry</b>
-          <span>The later writer gets a serialization error (40001), retries, then sees "booked".</span></label>
-        <label class="mode"><input type="radio" name="mode" value="optimistic"><b>Optimistic locking</b>
-          <span>No lock. UPDATE only if the version is unchanged, plus a UNIQUE constraint.</span></label>
+      <div class="card">
+        <div class="section-title">Kết quả mô phỏng</div>
+        <div id="demo-output">
+          <p class="hint">Chọn ghế trống rồi bấm <b>Chạy mô phỏng</b> để xem kết quả.</p>
+        </div>
       </div>
-
-      <h2>Act</h2>
-      <div class="field">
-        <label class="t" for="user">Acting as</label>
-        <select id="user"></select>
-      </div>
-      <div class="selected-info" id="sel-info">Click a seat to select it.</div>
-      <div class="actions">
-        <button class="btn" id="b-hold" disabled>Hold seat</button>
-        <button class="btn" id="b-release" disabled>Release</button>
-        <button class="btn primary" id="b-book" disabled>Book seat</button>
-      </div>
-      <p class="hint">Open this page in two windows, act as different users, and book the same seat.</p>
-
-      <h2 style="margin-top:18px">Simulate a race</h2>
-      <div class="field">
-        <label class="t" for="n">Users</label>
-        <select id="n"><option>2</option><option>5</option><option>10</option><option>20</option></select>
-        <button class="btn danger" id="b-race" disabled>Everyone books the selected seat at once</button>
-      </div>
-      <div class="actions"><button class="btn" id="b-reset">Reset all seats</button></div>
-      <p class="hint">Switching mode also resets the data.</p>
-    </section>
-  </div>
+    </div>
+  </section>
 </main>
-<footer id="footer">Connecting to PostgreSQL…</footer>
+
+<footer class="footer" id="footer">CineLock · PostgreSQL Concurrency Control</footer>
+
+<!-- Auth Modal -->
+<div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="auth-title">Đăng nhập CineLock</h2>
+      <button id="auth-close" class="btn ghost sm" type="button" aria-label="Đóng">✕</button>
+    </div>
+    <div class="tabs">
+      <button type="button" id="tab-login" class="active">Đăng nhập</button>
+      <button type="button" id="tab-register">Đăng ký</button>
+    </div>
+    <div id="auth-error" class="alert err hidden" role="alert"></div>
+    <form id="auth-form">
+      <div class="field hidden" id="field-name">
+        <label for="auth-name">Họ và tên</label>
+        <input id="auth-name" type="text" placeholder="Nguyễn Văn A" autocomplete="name">
+      </div>
+      <div class="field">
+        <label for="auth-email">Email</label>
+        <input id="auth-email" type="email" placeholder="user1@example.com" required autocomplete="email">
+      </div>
+      <div class="field">
+        <label for="auth-pass">Mật khẩu</label>
+        <input id="auth-pass" type="password" placeholder="Tối thiểu 6 ký tự" required autocomplete="current-password">
+      </div>
+      <button id="auth-submit" class="btn primary block" type="submit">Đăng nhập</button>
+    </form>
+    <div id="demo-accounts">
+      <p class="hint" style="margin-top:12px;">Tài khoản dùng thử nhanh (mật khẩu <code>123456</code>):</p>
+      <div class="quick-demo">
+        <button type="button" class="btn sm" id="qf-u1" style="flex:1">User 1 (123456)</button>
+        <button type="button" class="btn sm" id="qf-u2" style="flex:1">User 2 (123456)</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let state = null, selected = null, busy = false, firstLog = true;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const vnd = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + ' ₫';
+const fmtTimer = (sec) => {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+};
+const PAY_LABELS = { qr: 'QR Ngân hàng', momo: 'Ví MoMo', card: 'Thẻ nội địa' };
+const STATUS_LABELS = { HELD: 'Đang giữ', CONFIRMED: 'Đã xác nhận', CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn' };
 
-async function api(path, body) {
-  const res = await fetch(path, body === undefined ? {} : {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-  return res.json();
+const state = {
+  view: 'movies',
+  user: null,
+  dbVersion: '',
+  holdSeconds: 300,
+  movies: [],
+  showtimeId: null,
+  showtimeData: null,
+  selected: new Map(),   // seat_id -> {id, label, version}
+  engine: 'optimistic',
+  activeBooking: null,
+  receipt: null,
+  paymentMethod: 'qr',
+  busy: false,
+  authMode: 'login',
+  pendingHold: false,
+  pollTimer: null,
+  tickTimer: null,
+};
+
+async function api(path, options = {}) {
+  const opts = { headers: {} , ...options };
+  if (opts.body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(opts.body);
+  }
+  const resp = await fetch(path, opts);
+  let data = {};
+  try { data = await resp.json(); } catch (_) {}
+  return { status: resp.status, ok: resp.ok, data };
 }
-function userId() { return Number($('user').value); }
-function userName() { return $('user').selectedOptions[0].textContent; }
-function seatById(id) { return state && state.seats.find((s) => s.id === id); }
 
-function logLine(kind, text, subs) {
-  const ul = $('log');
-  if (firstLog) { ul.innerHTML = ''; firstLog = false; }
-  const li = document.createElement('li');
-  li.innerHTML = `<span class="${kind}">${esc(text)}</span>` +
-    (subs ? subs.map((s) => `<div class="sub">${esc(s)}</div>`).join('') : '');
-  ul.prepend(li);
+function showBanner(elId, kind, msg) {
+  const el = $(elId);
+  if (!msg) { el.className = 'alert hidden'; el.textContent = ''; return; }
+  el.className = 'alert ' + kind;
+  el.textContent = msg;
 }
 
-function symbol(s) {
-  if (s.double) return '⚠<span class="tx"> double</span>';
-  if (s.status === 'held') return `⏱<span class="tx"> ${s.hold_left}s</span>`;
-  if (s.status === 'booked') return '✓<span class="tx"> booked</span>';
-  return '<span class="tx">free</span>&nbsp;';
+function renderUserBox() {
+  const box = $('user-box');
+  if (!state.user) {
+    box.innerHTML = `<button class="btn primary sm" id="btn-open-login" type="button">Đăng nhập</button>`;
+    $('btn-open-login').onclick = () => openAuth('login');
+  } else {
+    const initials = state.user.full_name.trim().split(/\s+/).map((w) => w[0]).slice(-2).join('').toUpperCase();
+    box.innerHTML = `
+      <div class="avatar" aria-hidden="true">${esc(initials)}</div>
+      <span class="user-name">${esc(state.user.full_name)}</span>
+      <button class="btn ghost sm" id="btn-logout" type="button">Đăng xuất</button>`;
+    $('btn-logout').onclick = logout;
+  }
 }
 
-function render() {
-  if (!state) return;
+function switchView(view) {
+  state.view = view;
+  ['movies', 'booking', 'mine', 'demo'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== view));
+  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === (view === 'booking' ? 'movies' : view)));
+  showBanner('global-alert', '', '');
+  if (view === 'movies') loadMovies();
+  if (view === 'mine') loadMine();
+  if (view === 'demo') initDemoView();
+}
+
+/* ---------------- Auth Modal ---------------- */
+function openAuth(mode = 'login') {
+  state.authMode = mode;
+  $('auth-modal').classList.remove('hidden');
+  showBanner('auth-error', '', '');
+  const isReg = mode === 'register';
+  $('tab-login').classList.toggle('active', !isReg);
+  $('tab-register').classList.toggle('active', isReg);
+  $('auth-title').textContent = isReg ? 'Tạo tài khoản CineLock' : 'Đăng nhập CineLock';
+  $('field-name').classList.toggle('hidden', !isReg);
+  $('demo-accounts').classList.toggle('hidden', isReg);
+  $('auth-submit').textContent = isReg ? 'Đăng ký' : 'Đăng nhập';
+  $('auth-name').required = isReg;
+  $('auth-pass').autocomplete = isReg ? 'new-password' : 'current-password';
+  setTimeout(() => (isReg ? $('auth-name') : $('auth-email')).focus(), 20);
+}
+
+function closeAuth() {
+  $('auth-modal').classList.add('hidden');
+  state.pendingHold = false;
+}
+
+async function submitAuth(ev) {
+  ev.preventDefault();
+  showBanner('auth-error', '', '');
+  const isReg = state.authMode === 'register';
+  const payload = {
+    email: $('auth-email').value.trim(),
+    password: $('auth-pass').value,
+  };
+  if (isReg) payload.full_name = $('auth-name').value.trim();
+  $('auth-submit').disabled = true;
+  try {
+    const res = await api(isReg ? '/api/auth/register' : '/api/auth/login', { method: 'POST', body: payload });
+    if (!res.ok) {
+      showBanner('auth-error', 'err', res.data.message || 'Đăng nhập thất bại.');
+      return;
+    }
+    state.user = res.data.user;
+    renderUserBox();
+    const retryHold = state.pendingHold;
+    closeAuth();
+    $('auth-pass').value = '';
+    if (state.view === 'mine') loadMine();
+    if (state.view === 'booking' && state.showtimeId) {
+      await loadShowtimeSeats(state.showtimeId);
+      if (retryHold && state.selected.size > 0 && !state.activeBooking) holdSelectedSeats();
+    }
+  } finally {
+    $('auth-submit').disabled = false;
+  }
+}
+
+async function logout() {
+  await api('/api/auth/logout', { method: 'POST' });
+  state.user = null;
+  state.activeBooking = null;
+  state.receipt = null;
+  renderUserBox();
+  if (state.view === 'mine') loadMine();
+  if (state.view === 'booking' && state.showtimeId) loadShowtimeSeats(state.showtimeId);
+}
+
+/* ---------------- View 1: Movies ---------------- */
+async function loadMovies() {
+  const res = await api('/api/movies');
+  if (!res.ok) {
+    showBanner('global-alert', 'err', res.data.message || 'Không tải được lịch chiếu.');
+    return;
+  }
+  state.movies = res.data.movies || [];
+  const grid = $('movie-grid');
+  grid.innerHTML = state.movies.map((m) => `
+    <article class="movie-card">
+      <div class="poster" style="background:${esc(m.gradient)}">
+        <div class="poster-top">
+          <span class="rating-badge">${esc(m.rating)}</span>
+          <span class="duration-badge">${esc(m.duration_minutes)} phút</span>
+        </div>
+        <div class="poster-title">${esc(m.title)}</div>
+      </div>
+      <div class="movie-body">
+        <div class="movie-genre">${esc(m.genre)}</div>
+        <div class="showtime-list">
+          ${m.showtimes.map((sh) => `
+            <button type="button" class="showtime-pill" data-showtime="${sh.id}">
+              <span class="st-left">
+                <b>${esc(sh.time_label)} · ${esc(sh.room_name)}</b>
+                <span>${esc(sh.date_label)}</span>
+              </span>
+              <span class="st-right">
+                <span class="st-price">${vnd(sh.price)}</span>
+                <span class="st-avail">Còn ${sh.available_count}/${sh.total_count} ghế</span>
+              </span>
+            </button>`).join('')}
+        </div>
+      </div>
+    </article>`).join('');
+  grid.querySelectorAll('.showtime-pill').forEach((btn) =>
+    btn.addEventListener('click', () => openShowtime(Number(btn.dataset.showtime))));
+}
+
+/* ---------------- View 2: Booking ---------------- */
+async function openShowtime(id) {
+  state.showtimeId = id;
+  state.selected.clear();
+  state.receipt = null;
+  state.activeBooking = null;
+  showBanner('bk-alert', '', '');
+  switchView('booking');
+  await loadShowtimeSeats(id);
+}
+
+async function loadShowtimeSeats(id, forceSweep = false) {
+  if (state.busy) return;
+  const res = await api(`/api/showtimes/${id}/seats${forceSweep ? '?sweep=1' : ''}`);
+  if (!res.ok) {
+    showBanner('bk-alert', 'err', res.data.message || 'Không tải được sơ đồ ghế.');
+    return;
+  }
+  state.showtimeData = res.data;
+  state.activeBooking = res.data.active_booking;
+  if (state.activeBooking) state.receipt = null;
+
+  // Prune any selected seat that is no longer available
+  const seatById = new Map(res.data.seats.map((s) => [s.id, s]));
+  for (const [sid] of state.selected) {
+    const s = seatById.get(sid);
+    if (!s || s.status !== 'available') state.selected.delete(sid);
+  }
+  renderBookingView();
+}
+
+function renderBookingView() {
+  const data = state.showtimeData;
+  if (!data) return;
+  const sh = data.showtime;
+  $('bk-title').textContent = sh.movie_title;
+  $('bk-meta').textContent = `${sh.room_name} · ${sh.time_label} · ${sh.date_label} · ${sh.duration_minutes} phút · ${vnd(sh.price)}/ghế`;
+
   const rows = {};
-  state.seats.forEach((s) => (rows[s.row] = rows[s.row] || []).push(s));
-  $('map').innerHTML = Object.keys(rows).map((r) =>
-    `<div class="row"><span class="row-label">${r}</span>` + rows[r].map((s) => {
-      const cls = ['seat', s.double ? 'double' : s.status, s.id === selected ? 'selected' : ''].join(' ');
-      const who = s.double ? ` by ${s.tickets.join(' and ')}` : s.held_by ? ` by ${s.held_by}` : '';
-      return `<button class="${cls}" data-id="${s.id}" aria-label="Seat ${s.label}, ${s.double ? 'double booked' : s.status}${who}" aria-pressed="${s.id === selected}">` +
-             `${s.label}<small>${symbol(s)}</small></button>`;
-    }).join('') + '</div>').join('');
-  $('map').querySelectorAll('.seat').forEach((b) => b.addEventListener('click', () => select(Number(b.dataset.id))));
+  data.seats.forEach((s) => (rows[s.row] = rows[s.row] || []).push(s));
+  const mapEl = $('seat-map');
+  mapEl.style.setProperty('--cols', sh.cols || 10);
+  mapEl.innerHTML = Object.keys(rows).map((r) => `
+    <div class="seat-row">
+      <span class="row-label">${esc(r)}</span>
+      ${rows[r].map((s) => {
+        const isSel = state.selected.has(s.id);
+        let cls = 'seat ' + (s.double ? 'double' : isSel ? 'selected' : s.is_mine ? 'mine' : s.status);
+        const disabled = s.status !== 'available' || Boolean(state.activeBooking);
+        const title = s.double ? `Ghế ${s.label} — bị đặt trùng bởi ${s.owners.join(', ')}`
+          : s.status === 'booked' ? `Ghế ${s.label} — đã đặt`
+          : s.status === 'held' ? `Ghế ${s.label} — ${s.is_mine ? 'bạn đang giữ' : 'đang có người giữ'} (${fmtTimer(s.hold_left)})`
+          : `Ghế ${s.label} — trống (version ${s.version})`;
+        return `<button type="button" class="${cls}" data-id="${s.id}" ${disabled ? 'disabled' : ''}
+                  title="${esc(title)}" aria-label="${esc(title)}" aria-pressed="${isSel}">${esc(s.label)}</button>`;
+      }).join('')}
+    </div>`).join('');
+  mapEl.querySelectorAll('.seat:not(:disabled)').forEach((b) =>
+    b.addEventListener('click', () => toggleSeat(Number(b.dataset.id))));
 
-  if (state.subtitle) $('subtitle').textContent = state.subtitle;
-  $('footer').textContent = `Running on PostgreSQL ${state.db.version} · ${state.db.host}:${state.db.port} · database ${state.db.name}`;
-  $('st-tickets').textContent = state.stats.tickets;
-  const d = state.stats.double_booked_seats;
-  $('st-double').textContent = d;
-  $('st-double-box').className = 'stat ' + (d > 0 ? 'bad' : 'good');
-  document.querySelectorAll('input[name=mode]').forEach((r) => (r.checked = r.value === state.mode));
-
-  const s = seatById(selected);
-  $('sel-info').innerHTML = !s ? 'Click a seat to select it.' :
-    `<b>Seat ${s.label}</b> · ${s.double ? 'double booked by ' + esc(s.tickets.join(' and '))
-      : s.status === 'held' ? 'held by ' + esc(s.held_by) + ' (' + s.hold_left + 's left)'
-      : s.status === 'booked' ? 'booked' + (s.tickets.length ? ' by ' + esc(s.tickets[0]) : '')
-      : 'available'} · version ${s.version}`;
-  ['b-hold', 'b-release', 'b-book', 'b-race'].forEach((id) => ($(id).disabled = !s || busy));
+  renderCheckoutPanel();
 }
 
-function select(id) { selected = id; render(); }
-
-async function refresh() {
-  if (busy) return;
-  try { state = await api('/api/seats'); render(); } catch (e) { /* server restarting */ }
+function toggleSeat(seatId) {
+  if (state.activeBooking || state.busy) return;
+  const s = state.showtimeData.seats.find((x) => x.id === seatId);
+  if (!s || s.status !== 'available') return;
+  state.receipt = null;
+  if (state.selected.has(seatId)) {
+    state.selected.delete(seatId);
+  } else {
+    if (state.selected.size >= 8) {
+      showBanner('bk-alert', 'warn', 'Mỗi đơn giữ tối đa 8 ghế.');
+      return;
+    }
+    state.selected.set(seatId, { id: s.id, label: s.label, version: s.version });
+  }
+  showBanner('bk-alert', '', '');
+  renderBookingView();
 }
 
-async function act(kind) {
-  const s = seatById(selected); if (!s) return;
-  busy = true; render();
-  const t0 = performance.now();
+function renderCheckoutPanel() {
+  const panel = $('checkout-panel');
+  const sh = state.showtimeData.showtime;
+
+  if (state.receipt) {
+    const r = state.receipt;
+    panel.innerHTML = `
+      <div class="eticket">
+        <div class="eticket-head">
+          <span class="eticket-code">#${esc(r.code)}</span>
+          <span class="badge CONFIRMED">Đã xác nhận</span>
+        </div>
+        <div class="qr-mock" aria-label="Mã QR vé mô phỏng"></div>
+        <div style="text-align:center; font-weight:750; font-size:16px;">${esc(r.movie_title)}</div>
+        <div class="summary-row"><span>Phòng &amp; giờ</span><b>${esc(r.room_name)} · ${esc(r.time_label)}</b></div>
+        <div class="summary-row"><span>Ngày chiếu</span><b>${esc(r.date_label)}</b></div>
+        <div class="summary-row"><span>Ghế</span><b>${esc(r.seat_labels.join(', '))}</b></div>
+        <div class="summary-row"><span>Thanh toán</span><b>${esc(PAY_LABELS[r.payment_method] || r.payment_method)}</b></div>
+        <div class="summary-row summary-total"><span>Tổng tiền</span><b>${vnd(r.total_amount)}</b></div>
+        <div style="display:grid; gap:8px; margin-top:6px;">
+          <button class="btn primary block" type="button" id="btn-go-mine">Xem vé của tôi</button>
+          <button class="btn block" type="button" id="btn-book-more">Tiếp tục chọn ghế</button>
+        </div>
+      </div>`;
+    $('btn-go-mine').onclick = () => switchView('mine');
+    $('btn-book-more').onclick = () => { state.receipt = null; renderCheckoutPanel(); };
+    return;
+  }
+
+  if (state.activeBooking) {
+    const b = state.activeBooking;
+    panel.innerHTML = `
+      <div class="section-title">Đang giữ chỗ · ${esc(b.code)}</div>
+      <div class="countdown-box">
+        <span>Thời gian giữ còn lại</span>
+        <b id="hold-timer">${fmtTimer(b.expires_in_seconds)}</b>
+      </div>
+      <div class="summary-row" style="margin-top:12px;"><span>Ghế đã giữ</span><b>${esc(b.seat_labels.join(', '))}</b></div>
+      <div class="summary-row summary-total"><span>Tổng thanh toán</span><b>${vnd(b.total_amount)}</b></div>
+      <div class="section-title" style="margin-top:14px;">Phương thức thanh toán (mô phỏng)</div>
+      <div class="pay-methods">
+        ${Object.entries(PAY_LABELS).map(([k, lbl]) => `
+          <label class="pay-opt">
+            <input type="radio" name="pay" value="${k}" ${state.paymentMethod === k ? 'checked' : ''}>
+            <span>${esc(lbl)}</span>
+          </label>`).join('')}
+      </div>
+      <div style="display:grid; gap:8px;">
+        <button class="btn primary block" id="btn-confirm" type="button" ${state.busy ? 'disabled' : ''}>Xác nhận thanh toán</button>
+        <button class="btn danger block" id="btn-cancel-hold" type="button" ${state.busy ? 'disabled' : ''}>Hủy giữ ghế</button>
+      </div>
+      <p class="hint">Thanh toán mô phỏng cho đồ án — không trừ tiền thật.</p>`;
+    panel.querySelectorAll('input[name=pay]').forEach((r) =>
+      r.addEventListener('change', () => { state.paymentMethod = r.value; }));
+    $('btn-confirm').onclick = confirmActiveBooking;
+    $('btn-cancel-hold').onclick = cancelActiveBooking;
+    return;
+  }
+
+  const sel = Array.from(state.selected.values());
+  const total = sel.length * sh.price;
+  panel.innerHTML = `
+    <div class="section-title">Tóm tắt đơn vé</div>
+    <div class="chips">
+      ${sel.length ? sel.map((s) => `<span class="chip">${esc(s.label)} <button type="button" data-rm="${s.id}" aria-label="Bỏ ghế ${esc(s.label)}">×</button></span>`).join('')
+        : '<span class="hint" style="margin:0">Chạm vào ghế trống bên trái để chọn (tối đa 8 ghế).</span>'}
+    </div>
+    <div class="summary-row" style="margin-top:12px;"><span>Số lượng ghế</span><b>${sel.length}</b></div>
+    <div class="summary-row"><span>Đơn giá</span><b>${vnd(sh.price)}</b></div>
+    <div class="summary-row summary-total"><span>Tạm tính</span><b>${vnd(total)}</b></div>
+    <button class="btn primary block" id="btn-hold" type="button" style="margin-top:12px;" ${!sel.length || state.busy ? 'disabled' : ''}>
+      Giữ ghế (5 phút)
+    </button>
+    ${!state.user ? '<p class="hint">Bạn sẽ được nhắc đăng nhập khi bấm giữ ghế.</p>' : ''}`;
+  panel.querySelectorAll('[data-rm]').forEach((btn) =>
+    btn.addEventListener('click', () => toggleSeat(Number(btn.dataset.rm))));
+  $('btn-hold').onclick = holdSelectedSeats;
+}
+
+async function holdSelectedSeats() {
+  if (!state.selected.size || state.busy) return;
+  if (!state.user) {
+    state.pendingHold = true;
+    openAuth('login');
+    return;
+  }
+  const sel = Array.from(state.selected.values());
+  state.busy = true;
+  showBanner('bk-alert', '', '');
+  renderCheckoutPanel();
   try {
-    const res = await api('/api/' + kind, {seat_id: s.id, user_id: userId()});
-    const ms = Math.round(performance.now() - t0);
-    logLine(res.ok ? 'ok' : 'err', `${userName()} → ${kind} ${s.label}: ${res.message} (${ms} ms)`);
-  } finally { busy = false; await refresh(); }
+    const res = await api('/api/bookings/hold', {
+      method: 'POST',
+      body: {
+        showtime_id: state.showtimeId,
+        seat_ids: sel.map((s) => s.id),
+        versions: sel.map((s) => s.version),
+        mode: state.engine,
+      },
+    });
+    if (res.status === 401) {
+      state.user = null; renderUserBox(); state.pendingHold = true; openAuth('login');
+      return;
+    }
+    if (!res.ok) {
+      showBanner('bk-alert', 'err', res.data.message || 'Không thể giữ ghế.');
+      return;
+    }
+    state.selected.clear();
+    state.activeBooking = res.data.booking;
+    showBanner('bk-alert', 'ok', res.data.message || 'Giữ ghế thành công.');
+  } finally {
+    state.busy = false;
+    await loadShowtimeSeats(state.showtimeId);
+  }
 }
 
-async function runRace() {
-  const s = seatById(selected); if (!s) return;
-  const n = Number($('n').value);
-  busy = true; render();
+async function confirmActiveBooking() {
+  if (!state.activeBooking || state.busy) return;
+  const b = state.activeBooking;
+  state.busy = true;
+  showBanner('bk-alert', '', '');
+  renderCheckoutPanel();
   try {
-    const res = await api('/api/race', {seat_id: s.id, n});
-    const won = res.results.filter((r) => r.ok).length;
-    const kind = won === 1 ? 'ok' : 'err';
-    const head = won === 1
-      ? `Race on ${s.label}: ${n} users, exactly 1 booked it (${res.total_ms} ms total)`
-      : `Race on ${s.label}: ${n} users, ${won} bookings succeeded (${res.total_ms} ms total)` + (won > 1 ? ' ← DOUBLE BOOKING' : '');
-    logLine(kind, head, res.results.map((r) => `${r.user}: ${r.ok ? 'booked' : 'rejected'}, ${r.ms} ms${r.retries ? ', ' + r.retries + ' retry' : ''}${r.ok ? '' : ' · ' + r.message}`));
-  } finally { busy = false; await refresh(); }
+    const res = await api(`/api/bookings/${b.id}/confirm`, {
+      method: 'POST',
+      body: {
+        seat_ids: b.seat_ids,
+        versions: b.versions,
+        mode: state.engine,
+        payment_method: state.paymentMethod,
+      },
+    });
+    if (!res.ok) {
+      showBanner('bk-alert', 'err', res.data.message || 'Xác nhận thanh toán thất bại.');
+      return;
+    }
+    state.activeBooking = null;
+    state.receipt = res.data.receipt;
+    showBanner('bk-alert', 'ok', res.data.message || 'Đặt vé thành công.');
+  } finally {
+    state.busy = false;
+    await loadShowtimeSeats(state.showtimeId);
+  }
 }
 
-async function setMode(mode) {
-  busy = true;
-  await api('/api/mode', {mode});
-  busy = false; selected = null; firstLog = true;
-  $('log').innerHTML = `<li class="info">Mode changed to ${esc(mode)}. Data reset.</li>`; firstLog = false;
-  await refresh();
+async function cancelActiveBooking() {
+  if (!state.activeBooking || state.busy) return;
+  const b = state.activeBooking;
+  state.busy = true;
+  showBanner('bk-alert', '', '');
+  renderCheckoutPanel();
+  try {
+    const res = await api(`/api/bookings/${b.id}/cancel`, { method: 'POST' });
+    if (!res.ok) {
+      showBanner('bk-alert', 'err', res.data.message || 'Không thể hủy giữ ghế.');
+      return;
+    }
+    state.activeBooking = null;
+    showBanner('bk-alert', 'warn', res.data.message || 'Đã hủy giữ ghế.');
+  } finally {
+    state.busy = false;
+    await loadShowtimeSeats(state.showtimeId);
+  }
 }
 
-async function init() {
-  state = await api('/api/seats');
-  $('user').innerHTML = state.users.map((u, i) => `<option value="${i + 1}">${esc(u)}</option>`).join('');
-  document.querySelectorAll('input[name=mode]').forEach((r) =>
-    r.addEventListener('change', () => r.checked && setMode(r.value)));
-  $('b-hold').onclick = () => act('hold');
-  $('b-release').onclick = () => act('release');
-  $('b-book').onclick = () => act('book');
-  $('b-race').onclick = runRace;
-  $('b-reset').onclick = async () => { await api('/api/reset', {}); firstLog = true; $('log').innerHTML = '<li class="info">All seats reset.</li>'; firstLog = false; refresh(); };
-  render();
-  setInterval(refresh, 1000);
+/* ---------------- View 3: My Bookings ---------------- */
+async function loadMine() {
+  const el = $('mine-content');
+  if (!state.user) {
+    el.innerHTML = `<div class="card" style="text-align:center; padding:36px 20px;">
+      <p style="color:var(--muted); margin:0 0 14px;">Bạn cần đăng nhập để xem lịch sử đặt vé và đơn đang giữ chỗ.</p>
+      <button class="btn primary" id="mine-login" type="button">Đăng nhập ngay</button>
+    </div>`;
+    $('mine-login').onclick = () => openAuth('login');
+    return;
+  }
+  const res = await api('/api/bookings/mine');
+  if (res.status === 401) { state.user = null; renderUserBox(); loadMine(); return; }
+  if (!res.ok) { el.innerHTML = `<div class="alert err">${esc(res.data.message || 'Không tải được đơn vé.')}</div>`; return; }
+  const list = res.data.bookings || [];
+  if (!list.length) {
+    el.innerHTML = `<div class="card" style="text-align:center; padding:36px 20px;">
+      <p style="color:var(--muted); margin:0 0 14px;">Bạn chưa có vé nào. Hãy chọn phim và đặt ghế ngay!</p>
+      <button class="btn primary" id="mine-browse" type="button">Xem lịch chiếu</button>
+    </div>`;
+    $('mine-browse').onclick = () => switchView('movies');
+    return;
+  }
+  el.innerHTML = `<div class="booking-list">${list.map((b) => `
+    <div class="booking-item">
+      <div>
+        <h3>${esc(b.movie_title)} <span class="badge ${esc(b.status)}">${esc(STATUS_LABELS[b.status] || b.status)}</span></h3>
+        <div class="booking-meta">
+          <b>#${esc(b.code)}</b> · ${esc(b.room_name)} · ${esc(b.time_label)} · ${esc(b.date_label)}<br>
+          Ghế: <b>${b.seat_labels.length ? esc(b.seat_labels.join(', ')) : 'Đã trả ghế'}</b> · ${vnd(b.total_amount)}
+          ${b.status === 'HELD' ? ` · Còn ${fmtTimer(b.expires_in_seconds)}` : ''}
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        ${b.status === 'HELD' ? `
+          <button class="btn primary sm" data-pay="${b.showtime_id}" type="button">Thanh toán ngay</button>
+          <button class="btn danger sm" data-cancel="${b.id}" type="button">Hủy giữ chỗ</button>` : ''}
+      </div>
+    </div>`).join('')}</div>`;
+  el.querySelectorAll('[data-pay]').forEach((btn) =>
+    btn.addEventListener('click', () => openShowtime(Number(btn.dataset.pay))));
+  el.querySelectorAll('[data-cancel]').forEach((btn) =>
+    btn.addEventListener('click', async () => {
+      const r = await api(`/api/bookings/${btn.dataset.cancel}/cancel`, { method: 'POST' });
+      showBanner('global-alert', r.ok ? 'ok' : 'err', r.data.message || (r.ok ? 'Đã hủy.' : 'Lỗi hủy đơn.'));
+      loadMine();
+    }));
 }
-init();
+
+/* ---------------- View 4: Concurrency Demo Lab ---------------- */
+async function initDemoView() {
+  if (!state.movies.length) await loadMovies();
+  const selSh = $('demo-showtime');
+  const prevSh = selSh.value;
+  const allShowtimes = state.movies.flatMap((m) => m.showtimes.map((sh) => ({ ...sh, title: m.title })));
+  selSh.innerHTML = allShowtimes.map((sh) =>
+    `<option value="${sh.id}">${esc(sh.title)} · ${esc(sh.room_name)} · ${esc(sh.time_label)} (${sh.available_count} trống)</option>`).join('');
+  if (prevSh && allShowtimes.some((x) => String(x.id) === prevSh)) selSh.value = prevSh;
+  await loadDemoSeats();
+}
+
+async function loadDemoSeats() {
+  const shId = Number($('demo-showtime').value);
+  if (!shId) return;
+  const res = await api(`/api/showtimes/${shId}/seats`);
+  if (!res.ok) return;
+  const sel = $('demo-seat');
+  const prev = sel.value;
+  sel.innerHTML = res.data.seats.map((s) =>
+    `<option value="${s.id}">${esc(s.label)} — ${s.status === 'available' ? 'Trống' : s.status === 'held' ? 'Đang giữ' : 'Đã đặt'} (v${s.version})</option>`).join('');
+  if (prev && res.data.seats.some((s) => String(s.id) === prev)) {
+    sel.value = prev;
+  } else {
+    const firstFree = res.data.seats.find((s) => s.status === 'available');
+    if (firstFree) sel.value = firstFree.id;
+  }
+}
+
+async function runRaceDemo() {
+  const out = $('demo-output');
+  const btn = $('btn-run-race');
+  btn.disabled = true;
+  out.innerHTML = `<p class="hint">Đang bắn đồng thời ${esc($('demo-n').value)} giao dịch vào PostgreSQL...</p>`;
+  try {
+    const res = await api('/api/demo/race', {
+      method: 'POST',
+      body: {
+        showtime_id: Number($('demo-showtime').value),
+        seat_id: Number($('demo-seat').value),
+        n: Number($('demo-n').value),
+        mode: $('demo-mode').value,
+      },
+    });
+    if (!res.ok) {
+      out.innerHTML = `<div class="alert err">${esc(res.data.message || 'Mô phỏng thất bại.')}</div>`;
+      return;
+    }
+    const d = res.data;
+    const rejected = d.results.length - d.winners;
+    out.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat ${d.winners === 1 ? 'good' : d.double_booked ? 'bad' : ''}"><b>${d.winners}</b><span>Thành công</span></div>
+        <div class="stat"><b>${rejected}</b><span>Bị từ chối</span></div>
+        <div class="stat"><b>${d.retries}</b><span>Retries (40001)</span></div>
+        <div class="stat"><b>${d.total_ms} ms</b><span>Tổng thời gian</span></div>
+        <div class="stat ${d.double_booked ? 'bad' : 'good'}"><b>${d.double_booked ? 'CÓ' : '0'}</b><span>Đặt trùng ghế</span></div>
+      </div>
+      <div class="alert ${d.double_booked ? 'err' : 'ok'}">
+        Chế độ <b>${esc(d.mode)}</b> · Số vé BOOKED cho ghế này: <b>${d.booked_tickets}</b> · UNIQUE index: <b>${d.unique_present ? 'BẬT' : 'TẮT'}</b>.
+      </div>
+      <ul class="race-log">
+        ${d.results.map((r) => `
+          <li>
+            <span class="${r.ok ? 'ok' : 'err'}">${esc(r.user)} — ${esc(r.message)}${r.retries ? ` (${r.retries} retry)` : ''}</span>
+            <span style="color:var(--muted); white-space:nowrap;">${r.ms} ms</span>
+          </li>`).join('')}
+      </ul>`;
+    await loadDemoSeats();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function resetDemoData() {
+  const btn = $('btn-demo-reset');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/demo/reset', { method: 'POST' });
+    showBanner('global-alert', res.ok ? 'ok' : 'err', res.data.message || 'Đã reset dữ liệu.');
+    await loadMovies();
+    await initDemoView();
+    $('demo-output').innerHTML = `<p class="hint">Dữ liệu đã sạch. Chọn ghế trống rồi bấm <b>Chạy mô phỏng</b>.</p>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------------- Init & Timers ---------------- */
+async function boot() {
+  const me = await api('/api/me');
+  if (me.ok) {
+    state.user = me.data.user;
+    state.dbVersion = me.data.db_version || '';
+    state.holdSeconds = me.data.hold_seconds || 300;
+  }
+  renderUserBox();
+  $('footer').textContent = `CineLock · PostgreSQL ${state.dbVersion || '16'} · Chống đặt trùng ghế (Optimistic & Pessimistic Locking)`;
+
+  $('go-home').onclick = () => switchView('movies');
+  document.querySelectorAll('.nav-btn').forEach((b) =>
+    b.addEventListener('click', () => switchView(b.dataset.view)));
+  $('btn-back-movies').onclick = () => switchView('movies');
+
+  document.querySelectorAll('.engine-toggle button').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.engine = b.dataset.engine;
+      document.querySelectorAll('.engine-toggle button').forEach((x) => x.classList.toggle('active', x === b));
+      $('engine-hint').textContent = state.engine === 'optimistic'
+        ? 'Không giữ khóa khi người dùng chọn ghế; kiểm tra version khi chốt.'
+        : 'Khóa dòng vé bằng SELECT ... FOR UPDATE OF t ngay khi giữ/chốt ghế.';
+    }));
+
+  $('auth-close').onclick = closeAuth;
+  $('auth-modal').addEventListener('click', (ev) => { if (ev.target === $('auth-modal')) closeAuth(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('auth-modal').classList.contains('hidden')) closeAuth(); });
+  $('tab-login').onclick = () => openAuth('login');
+  $('tab-register').onclick = () => openAuth('register');
+  $('auth-form').addEventListener('submit', submitAuth);
+  $('qf-u1').onclick = () => { $('auth-email').value = 'user1@example.com'; $('auth-pass').value = '123456'; };
+  $('qf-u2').onclick = () => { $('auth-email').value = 'user2@example.com'; $('auth-pass').value = '123456'; };
+
+  $('demo-showtime').onchange = loadDemoSeats;
+  $('btn-run-race').onclick = runRaceDemo;
+  $('btn-demo-reset').onclick = resetDemoData;
+
+  await loadMovies();
+
+  state.pollTimer = setInterval(() => {
+    if (state.view === 'booking' && state.showtimeId && !state.busy) loadShowtimeSeats(state.showtimeId);
+  }, 3000);
+
+  state.tickTimer = setInterval(() => {
+    if (state.view === 'booking' && state.activeBooking) {
+      if (state.activeBooking.expires_in_seconds > 0) {
+        state.activeBooking.expires_in_seconds -= 1;
+        const el = $('hold-timer');
+        if (el) el.textContent = fmtTimer(state.activeBooking.expires_in_seconds);
+      } else if (!state.busy && state.showtimeId) {
+        loadShowtimeSeats(state.showtimeId, true);
+      }
+    }
+  }, 1000);
+}
+
+boot();
 </script>
 </body>
 </html>
