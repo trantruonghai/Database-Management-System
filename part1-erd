@@ -1,0 +1,74 @@
+1.2 Quy trình đặt vé
+Người dùng chọn phim, rồi chọn suất chiếu.
+Hệ thống hiển thị trạng thái từng ghế của suất chiếu đó.
+Người dùng chọn một hoặc nhiều ghế và bấm giữ ghế (hold). Ghế chuyển AVAILABLE → HELD, kèm held_until (ví dụ +5 phút) và một booking trạng thái HELD.
+Người dùng thanh toán, ghế chuyển HELD → BOOKED, booking chuyển CONFIRMED.
+Nếu hết hạn hoặc người dùng hủy, ghế quay về AVAILABLE, booking chuyển EXPIRED / CANCELLED.
+1.3 Yêu cầu chức năng
+Mã	Yêu cầu
+FR1	Lưu thông tin người dùng (email duy nhất), phim, suất chiếu
+FR2	Mỗi suất chiếu có một tập vé, mỗi vé ứng với đúng một ghế vật lý
+FR3	Một ghế trong một suất chiếu chỉ được thuộc một booking tại một thời điểm
+FR4	Hỗ trợ giữ ghế tạm thời có thời hạn và tự động nhả khi hết hạn
+FR5	Một booking có thể gồm nhiều vé (nhiều ghế)
+FR6	Truy vấn nhanh trạng thái ghế theo suất chiếu
+FR7	Khi xung đột ghế, giao dịch bị rollback và trả thông báo lỗi rõ ràng
+3.1 Lực lượng quan hệ
+Quan hệ	Lực lượng	Ý nghĩa
+USERS – BOOKINGS	1 – N	Một người dùng có nhiều booking
+MOVIES – SHOWTIMES	1 – N	Một phim có nhiều suất chiếu
+SHOWTIMES – BOOKINGS	1 – N	Một suất chiếu có nhiều booking
+SHOWTIMES – TICKETS	1 – N	Một suất chiếu có nhiều vé (mỗi ghế một vé)
+SEATS – TICKETS	1 – N	Một ghế vật lý xuất hiện trong nhiều suất chiếu
+BOOKINGS – TICKETS	1 – 0..N	Một booking gồm nhiều vé. Vé AVAILABLE chưa thuộc booking nào (booking_id NULL)
+4. Từ điển dữ liệu
+USERS
+Cột	Kiểu	Ràng buộc	Mô tả
+user_id	SERIAL	PK	Mã người dùng
+full_name	TEXT	NOT NULL	Họ tên
+email	TEXT	NOT NULL, UNIQUE	Email đăng nhập
+created_at	TIMESTAMPTZ	NOT NULL, DEFAULT NOW()	Thời điểm tạo
+MOVIES
+Cột	Kiểu	Ràng buộc	Mô tả
+movie_id	SERIAL	PK	Mã phim
+title	TEXT	NOT NULL	Tên phim
+duration_minutes	INT	NOT NULL, CHECK > 0	Thời lượng
+created_at	TIMESTAMPTZ	NOT NULL	Thời điểm tạo
+SHOWTIMES
+Cột	Kiểu	Ràng buộc	Mô tả
+showtime_id	SERIAL	PK	Mã suất chiếu
+movie_id	INT	FK → movies, NOT NULL	Phim được chiếu
+room_name	TEXT	NOT NULL	Phòng chiếu
+start_time	TIMESTAMPTZ	NOT NULL	Giờ bắt đầu
+price	NUMERIC(10,2)	NOT NULL, CHECK ≥ 0	Giá vé cơ bản
+SEATS
+Cột	Kiểu	Ràng buộc	Mô tả
+seat_id	SERIAL	PK	Mã ghế
+room_name	TEXT	NOT NULL	Phòng chứa ghế
+seat_number	TEXT	NOT NULL	Số ghế (ví dụ A1)
+		UNIQUE (room_name, seat_number)	Không trùng ghế trong một phòng
+BOOKINGS
+Cột	Kiểu	Ràng buộc	Mô tả
+booking_id	SERIAL	PK	Mã đặt chỗ
+user_id	INT	FK → users, NOT NULL	Người đặt
+showtime_id	INT	FK → showtimes, NOT NULL	Suất chiếu
+status	TEXT	CHECK IN (HELD, CONFIRMED, CANCELLED, EXPIRED)	Trạng thái booking
+total_amount	NUMERIC(10,2)	NOT NULL, DEFAULT 0, CHECK ≥ 0	Tổng tiền
+created_at / updated_at	TIMESTAMPTZ	NOT NULL	Dấu thời gian
+TICKETS
+Cột	Kiểu	Ràng buộc	Mô tả
+ticket_id	SERIAL	PK	Mã vé
+booking_id	INT	FK → bookings, ON DELETE SET NULL	Booking sở hữu vé (NULL khi còn trống)
+showtime_id	INT	FK → showtimes, NOT NULL	Suất chiếu
+seat_id	INT	FK → seats, NOT NULL	Ghế
+status	TEXT	CHECK IN (AVAILABLE, HELD, BOOKED)	Trạng thái ghế
+price	NUMERIC(10,2)	NOT NULL, CHECK ≥ 0	Giá vé tại thời điểm tạo
+held_until	TIMESTAMPTZ		Hạn giữ ghế
+version	INT	NOT NULL, DEFAULT 1	Phiên bản cho optimistic locking
+updated_at	TIMESTAMPTZ	NOT NULL	Lần cập nhật cuối
+		UNIQUE (showtime_id, seat_id)	Chặn double-booking ở tầng CSDL
+		chk_tickets_state	Ràng buộc nhất quán giữa status, booking_id, held_until (xem 4.1)
+    5.4 Ràng buộc mà schema hiện tại chưa tự đảm bảo
+tickets.showtime_id phải bằng bookings.showtime_id của booking chứa vé. Hiện chỉ có FK đơn lẻ nên CSDL không chặn được việc gán vé của suất A vào booking của suất B. Cách xử lý: thêm UNIQUE (booking_id, showtime_id) vào bookings và đổi FK của tickets thành khóa kép (booking_id, showtime_id) → bookings(booking_id, showtime_id). Hoặc để các hàm của Part 3 và 4 luôn đảm bảo điều này (hiện chúng đã làm trong code).
+Ghế phải thuộc đúng phòng của suất chiếu: seats.room_name phải bằng showtimes.room_name. Ràng buộc này đi qua 2 bảng nên chỉ thực thi được bằng trigger hoặc khi sinh vé (INSERT INTO tickets SELECT ... JOIN ON room_name).
+Hai suất chiếu trùng phòng, trùng giờ: nên có UNIQUE (room_name, start_time) trên showtimes.
