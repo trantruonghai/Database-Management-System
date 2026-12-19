@@ -1,8 +1,6 @@
 # Part 6: Concurrency Testing & Evaluation
 **Author:** Nguyễn Nhật Huy (060206007986)
 
-> NOTE FOR HUY: the numbers below were produced by running the repo's own scripts on PostgreSQL 16.16 (Ubuntu, local, 1 machine). Before submitting, re-run the commands in Section 6.6 on YOUR machine and replace the numbers (or keep these and state the environment honestly). Absolute milliseconds depend on hardware; the pattern (1 winner, 0 double bookings) should be identical.
-
 ## 6.1 Test Goal and Method
 
 Goal: prove that when 2 or more users try to book the same seat at the same time, the system never sells it twice (zero double bookings), and measure what each protection mechanism costs in time.
@@ -13,104 +11,114 @@ Method:
 3. Check the **real database with direct SQL** (not only the API response): number of BOOKED tickets, number of CONFIRMED bookings, final `version`, presence of the UNIQUE index.
 4. Repeat for 4 mechanisms: Baseline (no lock), Pessimistic (`FOR UPDATE`), Repeatable Read + retry, Optimistic (`version` + UNIQUE).
 
-Pass condition: protected modes give exactly 1 BOOKED ticket, 1 CONFIRMED booking, `version = 3`, 0 double bookings. Baseline is expected to FAIL (this proves the problem is real).
+Pass condition: each protected mode gives exactly 1 BOOKED ticket, 1 CONFIRMED booking and 0 double bookings. Baseline is expected to FAIL, which proves the problem is real.
 
 ## 6.2 Test Environment
 
 | Item | Value |
 |---|---|
-| Database | PostgreSQL 16.16 (local) |
-| OS | Ubuntu 24.04 |
-| Client | Python 3 (standard library `pgwire.py` for smoke test, `psycopg` 3 for benchmark_and_test.py) |
-| Artificial delay | `RACE_DELAY = 0` (no sleep between "check seat" and "write", so this is the real cost) |
+| Database | PostgreSQL 14.25 (local) |
+| OS | Windows (local machine, client and database on the same host) |
+| Client | Python 3 (`pgwire.py` for the smoke test, `psycopg` 3 for `benchmark_and_test.py`) |
+| Artificial delay | `RACE_DELAY = 0` (no sleep between "check seat" and "write", so the numbers show the real cost) |
+| Runs | One run of each script. Millisecond values vary between runs, so only trends are compared. |
 
-## 6.3 Results: Correctness (smoke_test.py, RACE_DELAY = 0)
+## 6.3 Results: Correctness (`smoke_test.py`, RACE_DELAY = 0)
 
 | Mode | Users | Succeeded | Tickets | Bookings | Double booked | Retries | Total (ms) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Baseline | 2 | 2 | 2 | 2 | **1** | 0 | 11 |
-| Baseline | 5 | 5 | 5 | 5 | **1** | 0 | 28 |
-| Baseline | 10 | 10 | 10 | 10 | **1** | 0 | 53 |
-| Baseline | 20 | 20 | 20 | 20 | **1** | 0 | 109 |
-| Pessimistic | 2 | 1 | 1 | 1 | 0 | 0 | 14 |
-| Pessimistic | 5 | 1 | 1 | 1 | 0 | 0 | 31 |
-| Pessimistic | 10 | 1 | 1 | 1 | 0 | 0 | 62 |
-| Pessimistic | 20 | 1 | 1 | 1 | 0 | 0 | 125 |
-| Repeatable Read | 2 | 1 | 1 | 1 | 0 | 1 | 40 |
-| Repeatable Read | 5 | 1 | 1 | 1 | 0 | 4 | 78 |
-| Repeatable Read | 10 | 1 | 1 | 1 | 0 | 9 | 100 |
-| Repeatable Read | 20 | 1 | 1 | 1 | 0 | 19 | 156 |
-| Optimistic | 2 | 1 | 1 | 1 | 0 | 0 | 17 |
-| Optimistic | 5 | 1 | 1 | 1 | 0 | 0 | 36 |
-| Optimistic | 10 | 1 | 1 | 1 | 0 | 0 | 87 |
-| Optimistic | 20 | 1 | 1 | 1 | 0 | 0 | 161 |
+| Baseline | 2 | 2 | 2 | 2 | **1** | 0 | 266 |
+| Baseline | 5 | 4 | 4 | 4 | **1** | 0 | 315 |
+| Baseline | 10 | 6 | 6 | 6 | **1** | 0 | 700 |
+| Baseline | 20 | 9 | 9 | 9 | **1** | 0 | 1059 |
+| Pessimistic | 2 | 1 | 1 | 1 | 0 | 0 | 293 |
+| Pessimistic | 5 | 1 | 1 | 1 | 0 | 0 | 469 |
+| Pessimistic | 10 | 1 | 1 | 1 | 0 | 0 | 597 |
+| Pessimistic | 20 | 1 | 1 | 1 | 0 | 0 | 1409 |
+| Repeatable Read | 2 | 1 | 1 | 1 | 0 | 1 | 271 |
+| Repeatable Read | 5 | 1 | 1 | 1 | 0 | 4 | 384 |
+| Repeatable Read | 10 | 1 | 1 | 1 | 0 | 9 | 536 |
+| Repeatable Read | 20 | 1 | 1 | 1 | 0 | 19 | 907 |
+| Optimistic | 2 | 1 | 1 | 1 | 0 | 0 | 404 |
+| Optimistic | 5 | 1 | 1 | 1 | 0 | 0 | 288 |
+| Optimistic | 10 | 1 | 1 | 1 | 0 | 0 | 414 |
+| Optimistic | 20 | 1 | 1 | 1 | 0 | 0 | 745 |
 
-Other checks in the same run: pessimistic hold flow `(True, False, False, True, False, True, True)`, optimistic hold flow `(True, False, False, True, False)`, `release_expired_holds()` released 1 seat, **"All checks passed."**
+Other checks in the same run: pessimistic hold flow `(True, False, False, True, False, True, True)`, optimistic hold flow `(True, False, False, True, False)`, `release_expired_holds()` released 1 seat. Final line: **"All checks passed."**
 
 Reading the table:
-- Baseline: everyone "succeeds", so the same seat is sold to 2, 5, 10, 20 people. Double booking is reproduced.
-- The 3 protected modes: always exactly 1 winner. Repeatable Read shows `n - 1` retries (1, 4, 9, 19), exactly as expected, because every loser gets a serialization failure (`40001`) once and retries.
+- **Baseline** is wrong in every run: the seat ends with more than one BOOKED ticket (Double = 1). Not all users succeed (for example 9 of 20), because some baseline transactions also fail while competing for the same rows, but the seat is still sold more than once.
+- **Pessimistic, Repeatable Read and Optimistic** always end with exactly 1 BOOKED ticket, 1 CONFIRMED booking and 0 double bookings, for 2, 5, 10 and 20 users.
+- **Repeatable Read** shows `n - 1` retries (1, 4, 9, 19): every losing transaction gets a serialization failure (`40001`) once, then retries and sees the seat is taken.
 
-## 6.4 Table 9: 20 users, 1 seat, no artificial delay
+## 6.4 Table 9: 20 users, 1 seat, no artificial delay (RACE_DELAY = 0)
 
 | Implementation | Succeeded | Conflicts / Retries | Total (ms) | Throughput (users/s) |
 |---|---:|---:|---:|---:|
-| Baseline (READ COMMITTED, no lock) | 20 (wrong) | 0 | 109 | 183 |
-| Pessimistic (`FOR UPDATE OF t`) | 1 | 19 conflicts | 125 | 160 |
-| Repeatable Read + retry (`40001`) | 1 | 19 retries | 156 | 128 |
+| Baseline (READ COMMITTED, no lock) | 9 (wrong: double booked) | 0 | 1059 | 18.9 |
+| Pessimistic (`FOR UPDATE OF t`) | 1 | 19 conflicts | 1409 | 14.2 |
+| Repeatable Read + retry (`40001`) | 1 | 19 retries | 907 | 22.1 |
 | Serializable + retry | N/A (not implemented) | N/A | N/A | N/A |
-| Optimistic (`version` + UNIQUE) | 1 | 19 conflicts | 161 | 124 |
+| Optimistic (`version` + UNIQUE) | 1 | 19 conflicts | 745 | 26.8 |
 
-Throughput = 20 users ÷ total time. Baseline looks "fastest" only because it does no checking and gives wrong answers. `smoke_test.py` prints only the total time, so average per-user time is not available for this table (use Table 10 for Avg/P95/Max).
+Throughput = 20 users divided by total time in seconds. `smoke_test.py` prints only the total time, so per-user average time is not available here; Table 10 gives Avg, P95 and Max.
 
-## 6.5 Table 10: Multi-round benchmark (benchmark_and_test.py, 1 warm-up round discarded)
+## 6.5 Table 10: Multi-round benchmark (`benchmark_and_test.py`, 1 warm-up round discarded)
 
 | Scenario | Mode | OK | Conf. | Abort | Err | Dbl | Avg (ms) | P95 (ms) | Max (ms) | Wall/rnd (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| A. Low (50 users → 50 seats, 5 rnds) | Optimistic | 250 | 0 | 0 | 0 | 0 | 67.25 | 84.23 | 86.99 | 79.45 |
-| A. Low (50 users → 50 seats, 5 rnds) | Pessimistic | 250 | 0 | 0 | 0 | 0 | 41.52 | 51.66 | 55.22 | 56.30 |
-| B. High (30 users → 1 seat, 10 rnds) | Optimistic | 10 | 290 | 0 | 0 | 0 | 25.78 | 35.17 | 39.73 | 32.52 |
-| B. High (30 users → 1 seat, 10 rnds) | Pessimistic | 10 | 290 | 0 | 0 | 0 | 15.27 | 23.98 | 26.66 | 21.48 |
-| C. High + 30 ms, 5 aborts (10 → 1, 5 rnds) | Optimistic | 5 | 20 | 25 | 0 | 0 | 34.63 | 38.05 | 38.26 | 38.35 |
-| C. High + 30 ms, 5 aborts (10 → 1, 5 rnds) | Pessimistic | 5 | 38 | 7 | 0 | 0 | 68.85 | 128.45 | 129.07 | 79.73 |
+| A. Low (50 users → 50 seats, 5 rnds) | Optimistic | 250 | 0 | 0 | 0 | 0 | 62.72 | 79.17 | 84.04 | 105.58 |
+| A. Low (50 users → 50 seats, 5 rnds) | Pessimistic | 250 | 0 | 0 | 0 | 0 | 35.93 | 52.59 | 60.21 | 109.57 |
+| B. High (30 users → 1 seat, 10 rnds) | Optimistic | 10 | 290 | 0 | 0 | 0 | 33.15 | 42.57 | 47.42 | 60.32 |
+| B. High (30 users → 1 seat, 10 rnds) | Pessimistic | 10 | 290 | 0 | 0 | 0 | 18.88 | 26.15 | 28.90 | 45.48 |
+| C. High + 30 ms, 5 aborts (10 → 1, 5 rnds) | Optimistic | 5 | 20 | 25 | 0 | 0 | 37.72 | 45.12 | 51.82 | 50.30 |
+| C. High + 30 ms, 5 aborts (10 → 1, 5 rnds) | Pessimistic | 5 | 40 | 5 | 0 | 0 | 77.66 | 124.36 | 125.40 | 93.79 |
 
-Unit tests (8/8 PASS): happy path hold + confirm, multi-seat rollback, reverse-order (no deadlock), error codes, duplicate-ticket UNIQUE violation, 30 users × 3 rounds zero double booking, 5 simultaneous confirms (1 wins, 4 get `BOOKING_ALREADY_CONFIRMED`), expired-hold reclaim race.
+Unit tests (8 of 8 PASS): happy path hold and confirm, multi-seat rollback on conflict, reverse-order seats with no deadlock, error codes, duplicate-ticket UNIQUE violation, 30 users × 3 rounds with zero double booking, concurrent confirm race (1 wins, the rest get `BOOKING_ALREADY_CONFIRMED`), and expired-hold reclaim race. The benchmark finished with **ALL TESTS PASSED**.
 
-## 6.6 How to reproduce
+## 6.6 How to Reproduce
 
-```bash
-# smoke test (from the demo folder)
+```powershell
+# smoke test
 cd demo
-export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=yourpassword
-RACE_DELAY=0 python smoke_test.py
+$env:PGHOST="localhost"; $env:PGPORT="5432"; $env:PGUSER="postgres"; $env:PGPASSWORD="<password>"; $env:RACE_DELAY="0"
+python smoke_test.py
 
-# unit tests + benchmark (needs: pip install "psycopg[binary]")
-cd ../part4-optimistic-locking
-createdb cinema_booking_test        # database must use UTF8 encoding
-export DATABASE_URL="postgresql://postgres:yourpassword@127.0.0.1:5432/cinema_booking_test"
+# unit tests and benchmark (pip install "psycopg[binary]")
+psql -U postgres -c "CREATE DATABASE cinema_booking_test ENCODING 'UTF8' TEMPLATE template0;"
+cd ..\part4-optimistic-locking
+$env:DATABASE_URL="postgresql://postgres:<password>@127.0.0.1:5432/cinema_booking_test"
+$env:PYTHONUTF8="1"
 python benchmark_and_test.py
 ```
 
-PowerShell: use `$env:RACE_DELAY = "0"` and `$env:DATABASE_URL = "..."`.
+Raw logs: `smoke_test_result.txt` and `benchmark_result.txt` in this folder.
 
 ## 6.7 Analysis and Evaluation
 
-1. **Correctness.** In every run, Baseline sold the seat to all users (double booking), while Pessimistic, Repeatable Read and Optimistic always produced exactly 1 BOOKED ticket, 1 CONFIRMED booking and 0 double bookings, for 2, 5, 10 and 20 users and in 30-user × 10-round stress runs. Zero double bookings in all protected tests.
+1. **Correctness.** Baseline double-booked the seat in every run, while Pessimistic, Repeatable Read and Optimistic produced exactly 1 BOOKED ticket and 0 double bookings for 2, 5, 10 and 20 users, and across all benchmark rounds (Double-Book = 0 in every row of Table 10). This confirms all three mechanisms solve the problem.
 
-2. **Cost of protection (20 users, 1 seat).** Compared with the unsafe baseline (109 ms), Pessimistic cost about +15% (125 ms), Repeatable Read +43% (156 ms) and Optimistic +48% (161 ms). Repeatable Read is slower because all 19 losers abort, wait a short random delay, and run a second transaction.
+2. **Total time with 20 users and 1 seat (Table 9).** Optimistic was fastest (745 ms), then Repeatable Read (907 ms), Baseline (1059 ms) and Pessimistic (1409 ms). Pessimistic was slowest because the 19 losing users wait in line for the row lock one after another. Optimistic does not wait: losers are rejected as soon as they see the version changed. Baseline is not a fair "fast" reference, since it gives wrong results.
 
-3. **Low contention (Scenario A, different seats).** No conflicts occurred; both mechanisms booked all 250 seats. Pessimistic was faster here (avg 41.5 ms vs 67.3 ms). A likely reason is that optimistic needs an extra read of the `version` before the write, but this explanation was not separately measured.
+3. **Low contention (Scenario A, different seats).** There were no conflicts, and both mechanisms booked all 250 seats. Pessimistic had lower per-user time (avg 35.9 ms vs 62.7 ms), while the time per round was almost the same (109.6 ms vs 105.6 ms). Optimistic is likely slower per user because it needs an extra read of the `version` before writing; this was not measured separately.
 
-4. **High contention (Scenario B).** Both mechanisms gave 10 winners and 290 clean rejections in 10 rounds. Pessimistic was again faster (avg 15.3 ms vs 25.8 ms), because losers are rejected as soon as they see the seat is taken.
+4. **High contention (Scenario B, 30 users on 1 seat).** Both mechanisms gave 10 winners and 290 clean rejections. Pessimistic was faster in this test (avg 18.9 ms vs 33.2 ms), because losers quickly read that the seat is taken after the lock is released.
 
-5. **Transactions that abort while holding locks (Scenario C).** This is where the two behave differently. With 5 users aborting after the check, Pessimistic had much higher average and P95 latency (68.9 / 128.5 ms vs 34.6 / 38.1 ms for Optimistic), since other users must wait while a lock is held by a transaction that later aborts. Optimistic never blocks, so it is more predictable here.
+5. **Transactions that abort while holding locks (Scenario C).** Here Pessimistic became much worse: avg 77.7 ms and P95 124.4 ms, against 37.7 ms and 45.1 ms for Optimistic. When a transaction holds a lock and then aborts, everyone behind it waits for nothing. Optimistic never blocks, so its latency stays predictable.
 
-6. **Trade-off summary.** Pessimistic: simplest guarantee, fast under short transactions, but waiting and lock-holding risk when transactions are slow. Optimistic: no waiting, better tail latency when transactions are slow or abort, but needs a retry/conflict message in the UI and extra work when conflicts are common. Repeatable Read + retry: no custom locking code, but highest retry cost.
+6. **Trade-offs.**
+   - *Pessimistic:* simple guarantee and good when transactions are short, but waiting and lock-holding make it slow when many users collide or transactions are slow.
+   - *Optimistic:* no waiting and better tail latency under contention, but the application must handle conflicts (show a message, reload seats) and it does extra work when there are no conflicts.
+   - *Repeatable Read + retry:* needs no custom locking code, but every loser aborts and retries (n - 1 retries), which adds cost.
 
-7. **Limitations.** (a) Single machine, client and database on the same host, so network latency is not represented. (b) One hot seat; real cinemas have many seats and showtimes. (c) Serializable isolation is not implemented. (d) Results vary slightly between runs; the pattern, not the exact ms, is the finding. (e) `smoke_test.py` reports total time only, not per-user averages.
+7. **Limitations.**
+   - One run on one machine; client and database share the same host, so network latency is not represented.
+   - Millisecond values change between runs (for example Optimistic with 2 users took 404 ms but with 5 users took 288 ms), so the conclusions rely on trends and on the correctness results, not on exact numbers.
+   - Only one hot seat is tested; a real cinema has many seats and showtimes.
+   - Serializable isolation is not implemented.
+   - `smoke_test.py` reports total time only, not per-user averages.
 
-## Replace in the main report
+## Changes to make in the main report
 - Table 7 note: remove "(raw ms logs pending Part 6)".
-- Table 9 and Table 10: replace the `[Pending]` / `—` cells with sections 6.4 and 6.5 above.
-- Section 6.4 intro sentence "Populate Tables 9 and 10 ..." → "Tables 9 and 10 were produced from the executed logs below."
-- Section 6.5 item 2: add the RACE_DELAY = 0 results from this part.
+- Tables 9 and 10: replace the `[Pending]` and `—` cells with sections 6.4 and 6.5.
+- Section 6.4 intro: change "Populate Tables 9 and 10 ..." to "Tables 9 and 10 were produced from the executed logs below."
